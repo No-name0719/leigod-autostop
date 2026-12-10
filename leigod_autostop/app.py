@@ -1,0 +1,221 @@
+"""应用控制器：把日志、引擎、监控、UI、托盘和系统事件接在一起。"""
+
+from __future__ import annotations
+
+import logging
+import time
+import winsound
+from pathlib import Path
+
+from PyQt5.QtCore import QObject, QTimer, Qt
+from PyQt5.QtWidgets import QApplication, QDialog, QMessageBox
+
+from .config import Config, load_config, save_config
+from .core.monitor import Monitor, MonitorSettings
+from .leigod.engine import EngineClient
+from .leigod.logs import LogWatcher
+from .paths import APP_TITLE, find_install_dir, find_log_dir
+from .scheduler import DailyScheduler
+from .system import autostart
+from .system.idle import IdleTracker
+from .system.power import ShutdownGuard
+from .ui.main_window import MainWindow
+from .ui.settings_dialog import SettingsDialog
+from .ui.tray import Tray
+
+log = logging.getLogger(__name__)
+
+
+def monitor_settings(cfg: Config) -> MonitorSettings:
+    return MonitorSettings(
+        idle_remind_seconds=cfg.idle_remind_minutes * 60,
+        repeat_remind_seconds=cfg.repeat_remind_minutes * 60,
+        auto_stop_enabled=cfg.auto_stop_enabled,
+        auto_stop_grace_seconds=cfg.auto_stop_grace_minutes * 60,
+        stale_seconds=cfg.stale_minutes * 60,
+        skip_free=cfg.skip_free,
+        game_processes=list(cfg.game_processes),
+    )
+
+
+class AppController(QObject):
+    def __init__(self, app: QApplication) -> None:
+        super().__init__()
+        self.app = app
+        self.config = load_config()
+        self._monitoring = True
+        self.last_snapshot = None
+
+        self.watcher = LogWatcher(self._resolve_log_dir())
+        self.engine = EngineClient(self.config.engine_port)
+        self.idle = IdleTracker()
+        self.monitor = Monitor(
+            self.watcher,
+            self.engine,
+            self.idle,
+            monitor_settings(self.config),
+            emit=self._emit,
+        )
+        self.scheduler = DailyScheduler(self.config.schedule_times if self.config.schedule_enabled else [])
+
+        self.window = MainWindow()
+        self.window.set_minimize_on_close(self.config.minimize_to_tray)
+        self.window.stop_requested.connect(lambda: self.stop_now("手动点击"))
+        self.window.settings_requested.connect(self.open_settings)
+        self.window.refresh_requested.connect(self.poll_now)
+        self.window.hide_requested.connect(self._on_hidden)
+
+        self.tray = Tray(self)
+
+        self._poll_timer = QTimer(self)
+        self._poll_timer.setInterval(max(1, self.config.poll_seconds) * 1000)
+        self._poll_timer.timeout.connect(self.poll_now)
+
+        self._schedule_timer = QTimer(self)
+        self._schedule_timer.setInterval(20_000)
+        self._schedule_timer.timeout.connect(self._check_schedule)
+
+        self._shutdown_guard: ShutdownGuard | None = None
+        self._install_dir: Path | None = None
+
+    # ------------------------------------------------------------------ 生命周期
+    def start(self, minimized: bool = False) -> None:
+        self._apply_autostart()
+        self._sync_shutdown_guard()
+        self._poll_timer.start()
+        self._schedule_timer.start()
+        self.tray.show()
+        if minimized:
+            self.tray.notify(APP_TITLE, "已在后台运行，点击托盘图标打开主界面。", "info")
+        else:
+            self.show_window()
+        self.poll_now()
+        log.info("应用启动，安装目录=%s，日志目录=%s", self._install_dir, self.watcher.log_dir)
+
+    def quit(self) -> None:
+        log.info("应用退出")
+        self._poll_timer.stop()
+        self._schedule_timer.stop()
+        if self._shutdown_guard:
+            self._shutdown_guard.stop()
+        self.tray.hide()
+        self.app.quit()
+
+    # ------------------------------------------------------------------ 轮询
+    def poll_now(self) -> None:
+        snapshot = self.monitor.tick()
+        self.last_snapshot = snapshot
+        next_run = self.scheduler.next_run_text() if self.config.schedule_enabled else "未启用"
+        self.window.update_snapshot(snapshot, self._monitoring, next_run)
+        self.tray.setToolTip(f"{APP_TITLE}\n{snapshot.headline} · {snapshot.billing}")
+
+    def _check_schedule(self) -> None:
+        if not self._monitoring or not self.config.schedule_enabled:
+            return
+        if not self.scheduler.due():
+            return
+        snapshot = self.monitor.snapshot
+        if not snapshot.accelerating:
+            log.info("定时点到达，但当前没有加速任务")
+            return
+        if snapshot.free and self.config.skip_free:
+            log.info("定时点到达，但当前是 Steam 免费加速，跳过")
+            return
+        self.stop_now("定时停止")
+
+    # ------------------------------------------------------------------ 动作
+    def stop_now(self, reason: str) -> None:
+        snapshot = self.monitor.snapshot
+        if not snapshot.engine_reachable:
+            self._emit("error", "无法停止", "本地加速引擎未运行或端口不可达，请确认雷神已启动。")
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.monitor.stop_now(reason)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.poll_now()
+
+    def set_monitoring(self, enabled: bool) -> None:
+        self._monitoring = enabled
+        self.monitor.paused = not enabled
+        self.window.set_monitoring(enabled)
+        self.tray.pause_action.blockSignals(True)
+        self.tray.pause_action.setChecked(not enabled)
+        self.tray.pause_action.blockSignals(False)
+        self._emit("info", "监控已暂停" if not enabled else "监控已恢复", "")
+
+    def show_window(self) -> None:
+        self.window.showNormal()
+        self.window.raise_()
+        self.window.activateWindow()
+
+    def open_settings(self) -> None:
+        dialog = SettingsDialog(self.config, self.window)
+        if dialog.exec_() == QDialog.Accepted:
+            self.apply_config(dialog.config)
+
+    def apply_config(self, cfg: Config) -> None:
+        self.config = cfg
+        try:
+            save_config(cfg)
+        except OSError:
+            log.warning("配置保存失败", exc_info=True)
+
+        self._poll_timer.setInterval(max(1, cfg.poll_seconds) * 1000)
+        self.engine.port = cfg.engine_port
+        self.engine.invalidate()
+        self.watcher.set_log_dir(self._resolve_log_dir())
+        self.monitor.refresh_settings(monitor_settings(cfg))
+        self.scheduler.set_times(cfg.schedule_times if cfg.schedule_enabled else [])
+        self.window.set_minimize_on_close(cfg.minimize_to_tray)
+        self._sync_shutdown_guard()
+        self._apply_autostart()
+        self._emit("info", "设置已保存", "新的监控参数已生效。")
+        self.poll_now()
+
+    def _apply_autostart(self) -> None:
+        if self.config.start_with_windows and not autostart.is_enabled():
+            autostart.set_enabled(True)
+        elif not self.config.start_with_windows and autostart.is_enabled():
+            autostart.set_enabled(False)
+
+    def _sync_shutdown_guard(self) -> None:
+        if self.config.stop_on_shutdown and self._shutdown_guard is None:
+            self._shutdown_guard = ShutdownGuard(self._on_system_shutdown)
+            self._shutdown_guard.start()
+            self._shutdown_guard.wait_ready(3.0)
+        elif not self.config.stop_on_shutdown and self._shutdown_guard is not None:
+            self._shutdown_guard.stop()
+            self._shutdown_guard = None
+
+    def _on_system_shutdown(self) -> None:
+        if not self.config.stop_on_shutdown:
+            return
+        log.info("系统关机：尝试停止加速")
+        snapshot = self.monitor.snapshot
+        if snapshot.accelerating:
+            self.monitor.stop_now("关机/重启")
+        else:
+            self.engine.stop(-1, timeout=4.0)
+
+    def _on_hidden(self) -> None:
+        if not self.config.minimize_to_tray:
+            self.quit()
+
+    def _resolve_log_dir(self) -> Path | None:
+        self._install_dir = find_install_dir(self.config.leigod_dir)
+        return find_log_dir(self._install_dir, self.config.log_dir)
+
+    # ------------------------------------------------------------------ 事件
+    def _emit(self, level: str, title: str, message: str) -> None:
+        text = f"{title}  {message}".strip()
+        log.info("[%s] %s", level, text)
+        self.window.add_event(level, title, message)
+        if level in {"warn", "error", "success"}:
+            self.tray.notify(title, message or title, level)
+        if self.config.notify_sound and level in {"warn", "error"}:
+            try:
+                winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+            except Exception:
+                pass
