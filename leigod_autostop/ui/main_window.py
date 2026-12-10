@@ -138,7 +138,7 @@ class Banner(QFrame):
             "未计费": TONE_COLORS["idle"],
             "未知": TONE_COLORS["muted"],
         }.get(snap.billing, TONE_COLORS["idle"])
-        self.chip_billing.setText(f"计费 {snap.billing}")
+        self.chip_billing.setText(snap.billing)
         self.chip_billing.set_tone(billing_color)
 
         idle_text = "已锁屏" if snap.locked else format_duration(snap.idle_seconds)
