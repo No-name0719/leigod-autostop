@@ -143,6 +143,12 @@ class LogWatcher:
         self._last_write = 0.0
         self._last_event: AcceleratingEvent | None = None
         self._last_poll = 0.0
+        self._last_pause_blocked_ts = 0.0
+
+    @property
+    def last_pause_blocked_ts(self) -> float:
+        """最近一次「因时长暂停而无法开始加速」的时间戳（startAcc error 10007）。"""
+        return self._last_pause_blocked_ts
 
     def set_log_dir(self, log_dir: Path | None) -> None:
         with self._lock:
@@ -234,6 +240,9 @@ class LogWatcher:
     def _parse_lines(self, lines: list[str]) -> list[AcceleratingEvent]:
         events: list[AcceleratingEvent] = []
         for line in lines:
+            if "startAcc error" in line and '"code":10007' in line:
+                self._last_pause_blocked_ts = parse_timestamp(line) or time.time()
+                log.info("检测到客户端因时长暂停而无法开始加速")
             event = parse_line(line)
             if event is None:
                 event = parse_fallback_line(line)

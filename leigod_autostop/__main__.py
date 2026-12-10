@@ -40,15 +40,21 @@ def setup_logging(verbose: bool = False) -> None:
 
 
 def run_headless_stop() -> int:
+    """供计划任务调用：暂停计时（失败则退化为停止加速）。"""
     from .config import load_config
+    from .leigod.api import LeigodAccount
     from .leigod.engine import EngineClient
+    from .paths import find_install_dir, find_log_dir
 
     cfg = load_config()
-    result = EngineClient(cfg.engine_port).stop(-1)
-    if result.ok:
-        print(f"OK 已停止加速 game_id={result.game_id} {result.duration * 1000:.0f}ms")
+    log_dir = find_log_dir(find_install_dir(cfg.leigod_dir), cfg.log_dir)
+    account = LeigodAccount(lambda: log_dir)
+    if account.pause():
+        info = account.cached()
+        print(f"OK 已暂停计时{'，剩余 ' + info.time_text if info else ''}")
         return 0
-    print(f"FAIL code={result.code} msg={result.message}")
+    result = EngineClient(cfg.engine_port).stop(-1)
+    print(f"FAIL 无法暂停计时（{account.last_error}），已尝试停止加速 ok={result.ok}")
     return 2
 
 

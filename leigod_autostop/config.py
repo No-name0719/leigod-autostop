@@ -27,11 +27,13 @@ class Config:
     engine_port: int = 10908
     poll_seconds: int = 2
 
-    # 空闲提醒 / 自动停止
+    # 空闲提醒 / 自动暂停计时
     idle_remind_minutes: int = 15
     repeat_remind_minutes: int = 10
     auto_stop_enabled: bool = True
     auto_stop_grace_minutes: int = 5
+    pause_time: bool = True
+    auto_resume_on_blocked: bool = True
 
     # 日志停滞（客户端疑似已退出但仍在计费）
     stale_minutes: int = 8

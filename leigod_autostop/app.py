@@ -1,17 +1,17 @@
-"""应用控制器：把日志、引擎、监控、UI、托盘和系统事件接在一起。"""
+"""应用控制器：把日志、计时接口、监控、UI、托盘和系统事件接在一起。"""
 
 from __future__ import annotations
 
 import logging
-import time
 import winsound
 from pathlib import Path
 
 from PyQt5.QtCore import QObject, QTimer, Qt
-from PyQt5.QtWidgets import QApplication, QDialog, QMessageBox
+from PyQt5.QtWidgets import QApplication, QDialog
 
 from .config import Config, load_config, save_config
 from .core.monitor import Monitor, MonitorSettings
+from .leigod.api import LeigodAccount
 from .leigod.engine import EngineClient
 from .leigod.logs import LogWatcher
 from .paths import APP_TITLE, find_install_dir, find_log_dir
@@ -31,10 +31,12 @@ def monitor_settings(cfg: Config) -> MonitorSettings:
     return MonitorSettings(
         idle_remind_seconds=cfg.idle_remind_minutes * 60,
         repeat_remind_seconds=cfg.repeat_remind_minutes * 60,
-        auto_stop_enabled=cfg.auto_stop_enabled,
-        auto_stop_grace_seconds=cfg.auto_stop_grace_minutes * 60,
+        pause_enabled=cfg.auto_stop_enabled,
+        pause_grace_seconds=cfg.auto_stop_grace_minutes * 60,
         stale_seconds=cfg.stale_minutes * 60,
         skip_free=cfg.skip_free,
+        pause_time=cfg.pause_time,
+        auto_resume_on_blocked=cfg.auto_resume_on_blocked,
         game_processes=list(cfg.game_processes),
     )
 
@@ -46,29 +48,30 @@ class AppController(QObject):
         self.config = load_config()
         self._monitoring = True
         self.last_snapshot = None
+        self._install_dir: Path | None = None
 
         self.watcher = LogWatcher(self._resolve_log_dir())
         self.engine = EngineClient(self.config.engine_port)
         self.idle = IdleTracker()
-        stored = load_state().get("stopped_event_ts")
-        initial_ts = float(stored) if isinstance(stored, (int, float)) else None
+        self.account = LeigodAccount(lambda: self.watcher.log_dir)
+        state = load_state()
         self.monitor = Monitor(
             self.watcher,
             self.engine,
             self.idle,
             monitor_settings(self.config),
             emit=self._emit,
-            initial_stopped_event_ts=initial_ts,
-            on_stopped_event=self._on_stopped_event,
+            account=self.account,
+            initial_paused_by_us=bool(state.get("paused_by_us")),
+            on_paused_change=self._on_paused_change,
         )
         self.scheduler = DailyScheduler(self.config.schedule_times if self.config.schedule_enabled else [])
 
         self.window = MainWindow()
         self.window.set_minimize_on_close(self.config.minimize_to_tray)
-        self.window.stop_requested.connect(lambda: self.stop_now("手动点击"))
+        self.window.toggle_requested.connect(self.toggle_timing)
         self.window.settings_requested.connect(self.open_settings)
         self.window.refresh_requested.connect(self.poll_now)
-        self.window.hide_requested.connect(self._on_hidden)
         self.window.quit_requested.connect(self.quit)
 
         self.tray = Tray(self)
@@ -112,6 +115,7 @@ class AppController(QObject):
         self.last_snapshot = snapshot
         next_run = self.scheduler.next_run_text() if self.config.schedule_enabled else "未启用"
         self.window.update_snapshot(snapshot, self._monitoring, next_run)
+        self.tray.set_paused(snapshot.time_paused)
         self.tray.setToolTip(f"{APP_TITLE}\n{snapshot.headline} · {snapshot.billing}")
 
     def _check_schedule(self) -> None:
@@ -120,23 +124,34 @@ class AppController(QObject):
         if not self.scheduler.due():
             return
         snapshot = self.monitor.snapshot
-        if not snapshot.accelerating:
-            log.info("定时点到达，但当前没有加速任务")
+        if snapshot.time_paused is True:
+            log.info("定时点到达，但计时已暂停")
             return
         if snapshot.free and self.config.skip_free:
             log.info("定时点到达，但当前是 Steam 免费加速，跳过")
             return
-        self.stop_now("定时停止")
+        self.pause_timing("定时暂停")
 
     # ------------------------------------------------------------------ 动作
-    def stop_now(self, reason: str) -> None:
+    def toggle_timing(self) -> None:
         snapshot = self.monitor.snapshot
-        if not snapshot.engine_reachable:
-            self._emit("error", "无法停止", "本地加速引擎未运行或端口不可达，请确认雷神已启动。")
-            return
+        if snapshot.time_paused is True:
+            self.resume_timing("手动点击")
+        else:
+            self.pause_timing("手动点击")
+
+    def pause_timing(self, reason: str) -> None:
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            self.monitor.stop_now(reason)
+            self.monitor.pause_timing(reason)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.poll_now()
+
+    def resume_timing(self, reason: str) -> None:
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.monitor.resume_timing(reason)
         finally:
             QApplication.restoreOverrideCursor()
         self.poll_now()
@@ -197,20 +212,15 @@ class AppController(QObject):
     def _on_system_shutdown(self) -> None:
         if not self.config.stop_on_shutdown:
             return
-        log.info("系统关机：尝试停止加速")
+        log.info("系统关机：暂停计时")
         snapshot = self.monitor.snapshot
-        if snapshot.accelerating:
-            self.monitor.stop_now("关机/重启")
-        else:
-            self.engine.stop(-1, timeout=4.0)
+        if snapshot.time_paused is True:
+            return
+        self.monitor.pause_timing("关机/重启")
 
-    def _on_hidden(self) -> None:
-        if not self.config.minimize_to_tray:
-            self.quit()
-
-    def _on_stopped_event(self, ts: float | None) -> None:
+    def _on_paused_change(self, paused: bool) -> None:
         state = load_state()
-        state["stopped_event_ts"] = ts
+        state["paused_by_us"] = bool(paused)
         save_state(state)
 
     def _resolve_log_dir(self) -> Path | None:
