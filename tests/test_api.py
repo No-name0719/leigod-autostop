@@ -101,3 +101,11 @@ def test_recover_400804_is_success(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(account, "_post", lambda *a, **k: {"code": 400804, "msg": "账号已经恢复，请勿重复操作"})
     assert account.recover() is True
     assert account.cached().paused is False
+
+
+def test_pause_400803_is_already_paused(tmp_path: Path, monkeypatch):
+    (tmp_path / "http-2026-12-10.log").write_text(SAMPLE_HTTP_LINE, encoding="utf-8")
+    account = LeigodAccount(lambda: tmp_path)
+    monkeypatch.setattr(account, "_post", lambda *a, **k: {"code": 400803, "msg": "账号已经暂停，请勿重复操作"})
+    assert account.pause() is True
+    assert account.cached().paused is True

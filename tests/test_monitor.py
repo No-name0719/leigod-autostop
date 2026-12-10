@@ -254,3 +254,27 @@ def test_paused_by_other_is_respected():
     monitor.tick()
     assert monitor.paused_by_us is False
     assert changes and changes[-1] is False
+
+
+def test_idle_reminder_without_acceleration_event():
+    settings = MonitorSettings(idle_remind_seconds=900, pause_grace_seconds=300)
+    monitor, engine, account, emitted, _ = make_monitor(None, idle_seconds=16 * 60, settings=settings)
+    snap = monitor.tick()
+    assert snap.accelerating is False
+    assert account.pause_calls == 0
+    assert any("长时间无操作" in title for _, title, _ in emitted)
+
+
+def test_historical_10007_is_ignored_on_startup():
+    account = FakeAccount(paused=True)
+    monitor, engine, account, emitted, changes = make_monitor(
+        normal_event(),
+        idle_seconds=60,
+        account=account,
+        now=1000.0,
+        blocked_ts=500.0,
+        initial_paused_by_us=True,
+    )
+    monitor.tick()
+    assert account.recover_calls == 0
+    assert account.paused is True

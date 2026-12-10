@@ -303,11 +303,11 @@ class MainWindow(QMainWindow):
         self.card_engine.set_value(f"{client} / {engine}", snap.log_file or "无日志文件")
         self.card_schedule.set_value(next_run, "可在设置中开启定时暂停")
 
-        self.toggle_btn.setText("恢复计时" if paused else "暂停计时")
-        self.toggle_btn.setObjectName("Primary" if paused else "Danger")
+        self.toggle_btn.setText("已暂停计时" if paused else "暂停计时")
+        self.toggle_btn.setObjectName("Ghost" if paused else "Danger")
         self.toggle_btn.style().unpolish(self.toggle_btn)
         self.toggle_btn.style().polish(self.toggle_btn)
-        self.toggle_btn.setEnabled(bool(snap.time_available) or snap.engine_reachable)
+        self.toggle_btn.setEnabled(False if paused else (bool(snap.time_available) or snap.engine_reachable))
 
         self.footer_label.setText("监控中" if monitoring else "监控已暂停")
 

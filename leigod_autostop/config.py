@@ -89,7 +89,7 @@ def load_config(path: Path | None = None) -> Config:
     if not path.exists():
         return Config()
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
     except Exception as exc:
         log.warning("配置文件损坏，使用默认配置：%s", exc)
         _backup_broken(path)

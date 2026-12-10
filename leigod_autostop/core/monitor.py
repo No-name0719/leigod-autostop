@@ -1,4 +1,4 @@
-"""监控状态机：日志 + 计时状态 + 空闲/游戏检测，驱动「暂停计时 / 恢复计时」。
+"""监控状态机：日志 + 计时状态 + 空闲/游戏检测，驱动「暂停计时 / 开启时长」。
 
 核心结论（实测）：雷神的剩余时长是账号级倒计时，只要没有暂停，即使不加速也会一直扣。
 因此自动动作的主语是「暂停计时」（POST /client/pause），停止加速只是附带清理。
@@ -117,6 +117,7 @@ class Monitor:
         self._action_cooldown_until = 0.0
         self._handled_blocked_ts = 0.0
         self._last_resume_attempt = 0.0
+        self._started_at = clock()
 
     # ------------------------------------------------------------------ 对外
     @property
@@ -156,16 +157,16 @@ class Monitor:
 
     def resume_timing(self, reason: str = "manual") -> bool:
         if self.account is None or not self.account.available():
-            self._emit("error", "无法恢复计时", "没有找到雷神登录信息（account_token）。")
+            self._emit("error", "无法开启时长", "没有找到雷神登录信息（account_token）。")
             return False
         if not self.account.recover():
-            self._emit("error", "恢复计时失败", self.account.last_error or "接口返回异常")
+            self._emit("error", "开启时长失败", self.account.last_error or "接口返回异常")
             return False
         self._paused_by_us = False
         self._notify_paused_change()
         info = self.account.cached()
         left = info.time_text if info else ""
-        self._emit("success", "已恢复计时", f"计时已开启{'，剩余 ' + left if left else ''}（{reason}）。")
+        self._emit("success", "时长已开启", f"计时已开启{'，剩余 ' + left if left else ''}（{reason}）。")
         return True
 
     def refresh_settings(self, settings: MonitorSettings) -> None:
@@ -255,13 +256,17 @@ class Monitor:
         blocked = self.watcher.last_pause_blocked_ts
         if blocked <= self._handled_blocked_ts:
             return
+        # 启动时会重放当天历史日志，旧的无障碍记录不能触发自动开启
+        if blocked < self._started_at - 5:
+            self._handled_blocked_ts = blocked
+            return
         if now - self._last_resume_attempt < 10:
             return
         self._handled_blocked_ts = blocked
         self._last_resume_attempt = now
         log.info("检测到开始时被暂停拦截，自动恢复计时")
         if self.resume_timing("检测到开始加速被暂停拦截"):
-            self._emit("info", "请重新开始加速", "计时已恢复，请再点一次雷神里的「开始加速」。")
+            self._emit("info", "请重新开始加速", "计时已开启，请再点一次雷神里的「开始加速」。")
 
     def _decide(self, snap: Snapshot, last: AcceleratingEvent | None, now: float) -> None:
         if snap.time_paused is True:
@@ -307,7 +312,8 @@ class Monitor:
         if snap.playing:
             return
 
-        event_ts = snap.last_event_ts
+        # 没有加速事件时（只监控账号计时），用 -1 作为事件键，避免 None == None 导致首次提醒被跳过
+        event_ts = snap.last_event_ts if snap.last_event_ts is not None else -1.0
         threshold = remind + max(0, self.settings.pause_grace_seconds)
         if self._remind_event_ts != event_ts:
             self._remind_event_ts = event_ts

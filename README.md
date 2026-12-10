@@ -25,7 +25,7 @@
 | 空闲暂停计时 | 提醒后再等 5 分钟仍无人，自动暂停账号计时（并结束加速） |
 | 异常退出兜底 | 日志最后状态是「加速中」但 8 分钟没有新日志，判定客户端可能已退出，无人使用时暂停计时 |
 | 是否真在玩 | 前台全屏窗口 / 配置的游戏进程 + 低空闲，避免误暂停正在游戏的人 |
-| 自动恢复计时 | 检测到「开始加速被时长暂停拦截」（日志 `code=10007`）时自动恢复，并提示重新点加速；不提供手动「恢复」按钮 |
+| 自动开启时长 | 检测到「开始加速被时长暂停拦截」（日志 `code=10007`）时自动开启时长，并提示重新点加速；不提供手动「恢复」按钮 |
 | 关机暂停 | 拦截 `WM_QUERYENDSESSION`，关机/重启前暂停计时（避免关机期间继续扣时长） |
 | 每日定时 | 可配置多个时间点（如 `03:00`），到点自动暂停计时 |
 | 托盘常驻 | 关闭窗口不退出；托盘可暂停计时、暂停监控、退出；可在设置里关闭托盘图标（默认显示） |
@@ -35,7 +35,7 @@
 
 ### 安装版（推荐）
 
-到 [Releases](https://github.com/No-name0719/leigod-autostop/releases/latest) 下载 `LeigodAutoStop-Setup-1.0.1.exe`：
+到 [Releases](https://github.com/No-name0719/leigod-autostop/releases/latest) 下载 `LeigodAutoStop-Setup-1.0.2.exe`：
 
 1. 双击安装（当前用户，**不需要管理员权限**），默认装到 `%LOCALAPPDATA%\Programs\LeigodAutoStop`；
 2. 安装程序会关闭正在运行的本工具，创建开始菜单和可选的桌面快捷方式，并注册卸载项；
@@ -55,7 +55,7 @@ python -m leigod_autostop
 1. **剩余时长是账号级的**：连续采样 `expired_time_stamp`，18 秒减少了 18 秒，期间没有任何加速任务。
 2. **停止加速 ≠ 停止计时**：客户端 `100007 stop-acc` 只结束加速会话，`pause_status` 仍为 0，时长继续走。
 3. **暂停计时才是开关**：`POST /client/pause` 后 `pause_status` 从 0 变 1，剩余时长不再减少；`POST /client/recover` 恢复。
-4. **暂停后无法直接开始加速**：客户端报 `startAcc error code=10007 时长暂停中`，本工具监听到这条日志后会自动恢复计时。
+4. **暂停后无法直接开始加速**：客户端报 `startAcc error code=10007 时长暂停中`，本工具监听到这条日志后会自动开启时长。
 5. 加速状态只在开始/停止时写日志，另有每 5 分钟一次心跳；因此「最后状态 running + 日志 8 分钟没更新」可判定客户端已退出。
 6. 客户端以管理员权限运行：普通进程既结束不了它，也操作不了它的窗口，但可以读取日志、连接本地引擎端口。
 
@@ -79,7 +79,7 @@ token 约 7 天有效，客户端运行时每 10 分钟刷新一次日志，本�
 3. **空闲**：`GetLastInputInfo`，锁屏时间也计入。
 4. **是否在玩**：前台窗口全屏 + 配置的游戏进程名单 + 空闲 < 5 分钟。
 5. **动作**：空闲达到阈值 → 提醒 → 再等宽限期 → 暂停计时；暂停成功后附带发一次 `100007` 清理加速会话（失败不影响计时已暂停）。
-6. **恢复**：用户尝试开始加速被 `10007` 拦截时自动调用 `/client/recover`；不提供手动恢复按钮。
+6. **开启时长**：用户尝试开始加速被 `10007` 拦截时自动调用 `/client/recover`；不提供手动恢复按钮。
 
 ## 设置项
 
@@ -131,11 +131,11 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 2) onedir 版（安装包使用，启动更快）-> dist\onedir\LeigodAutoStop\
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Onedir
 
-# 3) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.1.exe
+# 3) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.2.exe
 #    需要 NSIS 3.x；可设置环境变量 NSIS_DIR 指向含 makensis.exe 的目录
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
-python -m pytest -q                 # 41 个单元测试
+python -m pytest -q                 # 44 个单元测试
 python scripts/e2e_selftest.py      # 合成日志 + 真实计时接口：暂停 -> 校验 -> 恢复
 ```
 
@@ -152,7 +152,7 @@ Windows「设置 → 应用 → 雷神计时守护 → 卸载」，或开始菜�
 因为加速和计时是两套状态。客户端按钮只结束加速会话；计时要单独「暂停时长」。本工具直接调暂停接口。
 
 **暂停计时后怎么恢复？**
-程序**不提供手动恢复按钮**。你点雷神里的「开始加速」时若被「时长暂停中」拦截（`code=10007`），本工具会自动恢复计时并提示你再点一次；也可以直接在雷神客户端点「开启时长」。
+程序**不提供手动恢复按钮**。你点雷神里的「开始加速」时若被「时长暂停中」拦截（`code=10007`），本工具会自动开启时长并提示你再点一次；也可以直接在雷神客户端点「开启时长」。
 
 **正在玩游戏会被暂停吗？**
 不会。全屏游戏或配置的游戏进程且 5 分钟内有输入时不做动作。

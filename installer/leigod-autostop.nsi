@@ -9,7 +9,7 @@ Unicode true
 !define APP_EXE "LeigodAutoStop.exe"
 !define APP_ID "LeigodAutoStop"
 !define APP_DIR "LeigodAutoStop"
-!define APP_VERSION "1.0.1"
+!define APP_VERSION "1.0.2"
 !define APP_PUBLISHER "LeigodAutoStop"
 
 Name "${APP_NAME}"
@@ -17,7 +17,7 @@ OutFile "..\dist\LeigodAutoStop-Setup-${APP_VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\${APP_DIR}"
 InstallDirRegKey HKCU "Software\${APP_ID}" "InstallDir"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor /SOLID zlib
 SetCompressorDictSize 32
 
 VIProductVersion "${APP_VERSION}.0"

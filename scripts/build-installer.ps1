@@ -25,6 +25,6 @@ if ($LASTEXITCODE -ne 0) {
     throw "NSIS 编译失败"
 }
 
-$out = "dist\LeigodAutoStop-Setup-1.0.1.exe"
+$out = "dist\LeigodAutoStop-Setup-1.0.2.exe"
 Get-Item $out | Select-Object Name, Length
 Write-Host "安装包：$out"

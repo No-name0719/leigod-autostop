@@ -224,7 +224,7 @@ class LeigodAccount:
     def pause(self) -> bool:
         payload = self._post(PAUSE_PATH)
         code = (payload or {}).get("code")
-        ok = code in (0, 200, 400804, 400805)
+        ok = code in (0, 200, 400803, 400804, 400805)
         if ok:
             self._mark_paused(True)
             log.info("已暂停时长计时")

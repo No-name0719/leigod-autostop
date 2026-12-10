@@ -82,7 +82,7 @@ class SettingsDialog(QDialog):
         self.pause_time_check.setChecked(cfg.pause_time)
         idle_form.addRow("", self.pause_time_check)
 
-        self.auto_resume_check = QCheckBox("开始加速被「时长暂停」拦截时自动恢复计时")
+        self.auto_resume_check = QCheckBox("开始加速被「时长暂停」拦截时自动开启时长")
         self.auto_resume_check.setChecked(cfg.auto_resume_on_blocked)
         idle_form.addRow("", self.auto_resume_check)
         form_outer.addWidget(idle_group)

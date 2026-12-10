@@ -135,22 +135,14 @@ class AppController(QObject):
     def toggle_timing(self) -> None:
         snapshot = self.monitor.snapshot
         if snapshot.time_paused is True:
-            self.resume_timing("手动点击")
-        else:
-            self.pause_timing("手动点击")
+            self._emit("info", "计时已暂停", "开始加速时会自动开启时长；也可在雷神客户端点「开启时长」。")
+            return
+        self.pause_timing("手动点击")
 
     def pause_timing(self, reason: str) -> None:
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             self.monitor.pause_timing(reason)
-        finally:
-            QApplication.restoreOverrideCursor()
-        self.poll_now()
-
-    def resume_timing(self, reason: str) -> None:
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            self.monitor.resume_timing(reason)
         finally:
             QApplication.restoreOverrideCursor()
         self.poll_now()
