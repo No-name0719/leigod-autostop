@@ -126,11 +126,55 @@ json   = inflate( RC4( base64decode(cipher), key=b"abc") )   # 响应用 zlib �
 
 `account_token` 明文出现在 `http-*.log` 的 query 里（有效期约 7 天），可从日志自动读取。
 
-**局限**：
+**局限与后续（2026-12-10 更新）**：
 - 没有「停止加速」的远端接口，加速会话只能由引擎结束；
-- `pause/status` 的请求体 schema 尚未完全确认，且「暂停时长」是账号级状态（活动时长可能不可暂停），
-  误用会导致用户下次无法开始加速（实测 `start-acc` 报 `10007 时长暂停中`，客户端需先 `recover-user-time`）。
-- 因此 v1 **不自动调用暂停/恢复**，只把它保留为诊断能力。
+- 但真正决定时长是否消耗的是账号级 `pause_status`，暂停接口已完成逆向并在 v2 中作为主功能使用（见第 8 节）；
+- 「暂停时长」会同时结束加速，且暂停后客户端开始加速会报 `10007`，需要恢复计时后再开。
+
+## 8. 账号级计时与暂停接口（关键修正）
+
+### 8.1 实测：不加速也在扣时长
+
+连续查询 `expired_time_stamp`（无任何加速任务）：
+
+| 时间 | 剩余秒数 | 说明 |
+| --- | --- | --- |
+| 16:16:45 | 67571 | pause_status=0 |
+| 16:17:03 | 67553 | 18 秒后正好少 18 秒 |
+
+→ **雷神的剩余时长是账号级倒计时，按下暂停前一直在走**，与是否正在加速无关。
+这也解释了为什么「退出软件/停止加速」后时长仍然流失。
+
+### 8.2 接口
+
+```
+POST https://api1.leigod.com/client/pause/status   查询（pause_status / expired_time_stamp / billing_type）
+POST https://api1.leigod.com/client/pause           暂停计时
+POST https://api1.leigod.com/client/recover         恢复计时
+```
+
+请求要点（实测）：
+- `Content-Type: text/plain`；用 `application/json` 会返回 `400 Invalid JSON data in request body`；
+- body 为加密的 `{}`：`base64(RC4(raw_deflate("{}"), key=b"abc"))`；
+- 响应为 `base64(RC4(zlib(json)))`，部分响应缺少 zlib 尾校验，需用 `decompressobj` 容错；
+- 凭证复用 `http-*.log` query：`account_token`、`hardware_id`、`region_code` 等。
+
+一次完整实测：
+
+```
+before  pause_status=0  remaining=67534
+POST /client/pause      -> code=0
+after   pause_status=1  remaining=67534   # 1 秒后仍未减少
+POST /client/recover    -> code=0
+after   pause_status=0  remaining=67532
+```
+
+### 8.3 客户端行为
+
+- 暂停后 `start-acc` 返回 `{"code":10007,"msg":"时长暂停中"}`，日志出现 `startAcc error {...}`；
+- 客户端界面显示「时长已暂停 / 开启时长」；
+- 恢复计时（`/client/recover`）后即可正常开始加速；
+- 关机期间服务端计时不会自动停，必须先暂停，这也是「关机自动停止」的正确实现方式。
 
 ## 5. Steam 免费加速
 
