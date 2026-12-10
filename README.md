@@ -124,10 +124,13 @@ schtasks /Create /TN "LeigodAutoStop-Daily" /TR "\"D:\path\LeigodAutoStop.exe\" 
 ```powershell
 python -m pip install -r requirements.txt pyinstaller
 
-# 1) 单文件 exe -> dist\LeigodAutoStop.exe
+# 1) 单文件便携版 -> dist\LeigodAutoStop.exe
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
-# 2) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.0.exe
+# 2) onedir 版（安装包使用，启动更快）-> dist\onedir\LeigodAutoStop\
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Onedir
+
+# 3) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.0.exe
 #    需要 NSIS 3.x；可设置环境变量 NSIS_DIR 指向含 makensis.exe 的目录
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 

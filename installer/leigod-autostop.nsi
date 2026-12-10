@@ -52,7 +52,7 @@ Section "主程序（必需）" SecMain
   SectionIn RO
   nsExec::Exec 'taskkill /IM ${APP_EXE} /F'
   SetOutPath "$INSTDIR"
-  File "..\dist\${APP_EXE}"
+  File /r "..\dist\onedir\LeigodAutoStop\*.*"
   File "..\README.md"
   File "/oname=DISCLAIMER.txt" "disclaimer.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -78,6 +78,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"
   Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$INSTDIR\${APP_EXE}"
+  RMDir /r "$INSTDIR\_internal"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\DISCLAIMER.txt"
   Delete "$INSTDIR\Uninstall.exe"

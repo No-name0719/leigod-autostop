@@ -7,8 +7,8 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-if (-not (Test-Path "dist\LeigodAutoStop.exe")) {
-    throw "未找到 dist\LeigodAutoStop.exe，请先运行 scripts\build.ps1"
+if (-not (Test-Path "dist\onedir\LeigodAutoStop\LeigodAutoStop.exe")) {
+    throw "未找到 onedir 构建，请先运行 scripts\build.ps1 -Onedir"
 }
 
 if (-not $NsisDir) {
