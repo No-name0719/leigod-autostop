@@ -1,9 +1,9 @@
-"""端到端自检：用合成日志 + 真实本地引擎跑一遍「空闲 -> 提醒 -> 自动停止」。
+"""端到端自检：合成日志 + 真实账号接口，验证「空闲 -> 提醒 -> 暂停计时 -> 恢复」。
 
 运行：
     python scripts/e2e_selftest.py
 
-不会真的开启加速；停止指令作用在空闲引擎上，只会返回成功，不会影响用户。
+会短暂暂停本账号的计时（约 6 秒），结束后自动恢复；不会开启加速。
 """
 
 from __future__ import annotations
@@ -33,12 +33,10 @@ RUNNING = (
 
 def write_samples() -> None:
     now = datetime.now()
-    for stamp in (now,):
-        path = LOGS / f"main-{stamp.year}-{stamp.month}-{stamp.day}.log"
-        path.write_text(RUNNING.format(ts=stamp.strftime("%Y-%m-%d %H:%M:%S.000")) + "\n", encoding="utf-8")
-        # 让日志看起来是刚写的，且包含一次心跳，避免被判为停滞
-        ts = time.time()
-        os.utime(path, (ts, ts))
+    path = LOGS / f"main-{now.year}-{now.month}-{now.day}.log"
+    path.write_text(RUNNING.format(ts=now.strftime("%Y-%m-%d %H:%M:%S.000")) + "\n", encoding="utf-8")
+    ts = time.time()
+    os.utime(path, (ts, ts))
 
     cfg = {
         "log_dir": str(LOGS),
@@ -48,6 +46,8 @@ def write_samples() -> None:
         "auto_stop_grace_minutes": 0,
         "stale_minutes": 30,
         "skip_free": False,
+        "pause_time": True,
+        "auto_resume_on_blocked": False,
         "stop_on_shutdown": False,
         "start_with_windows": False,
         "minimize_to_tray": True,
@@ -66,18 +66,24 @@ def main() -> int:
     from PyQt5.QtWidgets import QApplication
 
     from leigod_autostop.app import AppController
-    from leigod_autostop.leigod.engine import EngineClient
     from leigod_autostop.ui.theme import QSS
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setStyleSheet(QSS)
 
-    if not EngineClient().reachable():
-        print("SKIP: 本地加速引擎未运行，无法验证停止通道")
+    controller = AppController(app)
+    # 合成日志目录里没有 http 日志，凭证要从真实安装目录读取
+    from leigod_autostop.paths import find_install_dir, find_log_dir
+
+    real_log_dir = find_log_dir(find_install_dir(""), "")
+    if real_log_dir:
+        controller.account._get_log_dir = lambda: real_log_dir
+
+    if not controller.account.available():
+        print("SKIP: 没有找到 account_token，无法验证暂停计时（请先启动过雷神客户端）")
         return 3
 
-    controller = AppController(app)
     controller.start(minimized=True)
     # 固定空闲时长，避免依赖运行测试时用户是否正在操作电脑
     controller.idle.poll = lambda: (3600.0, False)
@@ -86,11 +92,17 @@ def main() -> int:
 
     def finish() -> None:
         snap = controller.last_snapshot
-        stop = controller.monitor.last_stop
-        result["ok"] = bool(stop and stop.ok)
-        print(f"snapshot: status={snap.status} accelerating={snap.accelerating} stale={snap.stale} head={snap.headline}")
-        print(f"stop: ok={getattr(stop, 'ok', None)} code={getattr(stop, 'code', None)} msg={getattr(stop, 'message', '')}")
+        info = controller.account.cached()
+        result["ok"] = bool(snap and snap.time_paused is True and info and info.paused)
+        print(f"snapshot: headline={snap.headline} paused={snap.time_paused} left={snap.time_left}")
+        print(f"account: paused={info.paused if info else None} last_error={controller.account.last_error}")
         print(f"config: {CONFIG}")
+
+        # 无论成功失败都恢复计时，避免把测试账号留在暂停状态
+        if controller.account.cached() and controller.account.cached().paused:
+            ok = controller.account.recover()
+            print(f"restore: {'ok' if ok else 'FAILED'}")
+
         controller.quit()
         app.quit()
 
