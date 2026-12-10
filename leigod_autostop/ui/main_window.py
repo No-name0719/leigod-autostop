@@ -202,7 +202,6 @@ class MainWindow(QMainWindow):
         self.resize(800, 700)
         self._minimize_on_close = True
         self._monitoring = True
-
         root = QWidget()
         root.setObjectName("Root")
         self.setCentralWidget(root)
@@ -290,12 +289,10 @@ class MainWindow(QMainWindow):
         footer.addWidget(version)
         outer.addLayout(footer)
 
-        self._blink_snapshot = None
         self.setWindowIcon(dot_icon("#4c8dff", 64))
 
     # ------------------------------------------------------------------ 更新
     def update_snapshot(self, snap: "Snapshot", monitoring: bool, next_run: str) -> None:
-        self._blink_snapshot = snap
         self.banner.apply(snap)
 
         idle_text = "已锁屏" if snap.locked else format_duration(snap.idle_seconds)
