@@ -24,6 +24,9 @@ STATUS_NORMAL = "normal"
 STATUS_BEFORE = "before-start"
 STATUS_UNKNOWN = "unknown"
 
+# 有进程但长时间无输入，视为「游戏挂着没人玩」，不再当作正在游玩
+PLAYING_IDLE_LIMIT = 5 * 60
+
 
 @dataclass
 class Snapshot:
@@ -79,6 +82,8 @@ class Monitor:
         engine_running: Callable[[], bool] = processes.engine_running,
         playing_detector: Callable[..., games.PlayingInfo] = games.detect_playing,
         clock: Callable[[], float] = time.time,
+        initial_stopped_event_ts: float | None = None,
+        on_stopped_event: Callable[[float | None], None] | None = None,
     ) -> None:
         self.watcher = watcher
         self.engine = engine
@@ -93,7 +98,8 @@ class Monitor:
         self.snapshot = Snapshot()
         self.paused = False
         self.last_stop: StopResult | None = None
-        self._stopped_event_ts: float | None = None
+        self._stopped_event_ts: float | None = initial_stopped_event_ts
+        self._on_stopped_event = on_stopped_event
         self._remind_event_ts: float | None = None
         self._last_remind_at = 0.0
         self._stale_notice_event_ts: float | None = None
@@ -117,6 +123,7 @@ class Monitor:
         if result.ok:
             event = self.watcher.last_event
             self._stopped_event_ts = event.ts if event else None
+            self._notify_stopped_event()
             self._remind_event_ts = None
             detail = f"耗时 {result.duration * 1000:.0f} ms"
             self._emit("success", "已停止加速", f"雷神加速已关闭（{reason}，{detail}）")
@@ -163,6 +170,8 @@ class Monitor:
         if accelerating and not free:
             info = self._detect_playing(self.settings.game_processes, idle_seconds, {os.getpid()})
             playing, playing_reason = info.playing, info.reason
+            if playing and idle_seconds > PLAYING_IDLE_LIMIT:
+                playing, playing_reason = False, ""
 
         snapshot = Snapshot(
             ts=now,
@@ -197,8 +206,16 @@ class Monitor:
     def _handle_event(self, event: AcceleratingEvent) -> None:
         if event.status == STATUS_NORMAL:
             self._stopped_event_ts = None
+            self._notify_stopped_event()
             self._remind_event_ts = None
         log.debug("日志事件 status=%s game=%s free=%s", event.status, event.game_id, event.is_free)
+
+    def _notify_stopped_event(self) -> None:
+        if self._on_stopped_event is not None:
+            try:
+                self._on_stopped_event(self._stopped_event_ts)
+            except Exception:
+                log.warning("记录已停止事件失败", exc_info=True)
 
     def _is_stopped(self, event: AcceleratingEvent) -> bool:
         return self._stopped_event_ts is not None and abs(event.ts - self._stopped_event_ts) < 1e-6
@@ -343,6 +360,10 @@ class Monitor:
             snap.headline = "未加速"
             snap.detail = "雷神当前没有正在进行的加速任务。"
             snap.tone = "idle"
+        elif snap.status == STATUS_RUNNING:
+            snap.headline = "已停止加速"
+            snap.detail = "已向引擎下发停止指令，客户端日志可能尚未刷新。"
+            snap.tone = "ok"
         elif snap.status == STATUS_BEFORE:
             snap.headline = "正在启动加速"
             snap.detail = "正在等待引擎返回结果…"

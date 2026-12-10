@@ -16,6 +16,7 @@ from .leigod.engine import EngineClient
 from .leigod.logs import LogWatcher
 from .paths import APP_TITLE, find_install_dir, find_log_dir
 from .scheduler import DailyScheduler
+from .state import load_state, save_state
 from .system import autostart
 from .system.idle import IdleTracker
 from .system.power import ShutdownGuard
@@ -49,12 +50,16 @@ class AppController(QObject):
         self.watcher = LogWatcher(self._resolve_log_dir())
         self.engine = EngineClient(self.config.engine_port)
         self.idle = IdleTracker()
+        stored = load_state().get("stopped_event_ts")
+        initial_ts = float(stored) if isinstance(stored, (int, float)) else None
         self.monitor = Monitor(
             self.watcher,
             self.engine,
             self.idle,
             monitor_settings(self.config),
             emit=self._emit,
+            initial_stopped_event_ts=initial_ts,
+            on_stopped_event=self._on_stopped_event,
         )
         self.scheduler = DailyScheduler(self.config.schedule_times if self.config.schedule_enabled else [])
 
@@ -76,7 +81,6 @@ class AppController(QObject):
         self._schedule_timer.timeout.connect(self._check_schedule)
 
         self._shutdown_guard: ShutdownGuard | None = None
-        self._install_dir: Path | None = None
 
     # ------------------------------------------------------------------ 生命周期
     def start(self, minimized: bool = False) -> None:
@@ -202,6 +206,11 @@ class AppController(QObject):
     def _on_hidden(self) -> None:
         if not self.config.minimize_to_tray:
             self.quit()
+
+    def _on_stopped_event(self, ts: float | None) -> None:
+        state = load_state()
+        state["stopped_event_ts"] = ts
+        save_state(state)
 
     def _resolve_log_dir(self) -> Path | None:
         self._install_dir = find_install_dir(self.config.leigod_dir)

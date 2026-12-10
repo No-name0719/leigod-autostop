@@ -28,6 +28,9 @@ def app_data_dir() -> Path:
 
 
 def config_path() -> Path:
+    override = os.environ.get("LEIGOD_AUTOSTOP_CONFIG")
+    if override:
+        return Path(override)
     return app_data_dir() / "config.json"
 
 

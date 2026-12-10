@@ -123,7 +123,7 @@ def test_stale_log_stops_when_idle():
 def test_stale_while_playing_does_not_stop():
     monitor, engine, emitted = make_monitor(
         running_event(),
-        idle_seconds=20 * 60,
+        idle_seconds=60,
         log_age=10 * 60,
         playing=PlayingInfo(True, "前台全屏窗口", "game.exe"),
         now=1000.0,
@@ -132,6 +132,19 @@ def test_stale_while_playing_does_not_stop():
     assert snap.playing
     assert engine.stop_calls == []
     assert any("暂不停止" in message for _, _, message in emitted)
+
+
+def test_open_game_without_input_is_not_playing():
+    monitor, engine, emitted = make_monitor(
+        running_event(),
+        idle_seconds=20 * 60,
+        log_age=10 * 60,
+        playing=PlayingInfo(True, "检测到游戏进程：game.exe", "game.exe"),
+        now=1000.0,
+    )
+    snap = monitor.tick()
+    assert snap.playing is False
+    assert engine.stop_calls == [-1]
 
 
 def test_stale_engine_unreachable_emits_error():
@@ -162,3 +175,39 @@ def test_paused_monitor_skips_actions():
     monitor.tick()
     assert engine.stop_calls == []
     assert emitted == []
+
+
+def test_stopped_event_memory_survives_restart():
+    event = running_event()
+    recorded: list[float | None] = []
+    monitor = Monitor(
+        FakeWatcher(event),
+        FakeEngine(),
+        FakeIdle(60),
+        MonitorSettings(),
+        emit=lambda *_: None,
+        client_running=lambda: True,
+        engine_running=lambda: True,
+        playing_detector=lambda *args: PlayingInfo(False),
+        clock=lambda: 1000.0,
+        on_stopped_event=recorded.append,
+    )
+    monitor.tick()
+    assert monitor.stop_now("test").ok
+    assert recorded and recorded[-1] == event.ts
+
+    restarted = Monitor(
+        FakeWatcher(event),
+        FakeEngine(),
+        FakeIdle(60),
+        MonitorSettings(),
+        emit=lambda *_: None,
+        client_running=lambda: True,
+        engine_running=lambda: True,
+        playing_detector=lambda *args: PlayingInfo(False),
+        clock=lambda: 1000.0,
+        initial_stopped_event_ts=recorded[-1],
+    )
+    snap = restarted.tick()
+    assert snap.accelerating is False
+    assert snap.headline == "已停止加速"
