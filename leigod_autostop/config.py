@@ -38,9 +38,6 @@ class Config:
     # 日志停滞（客户端疑似已退出但仍在计费）
     stale_minutes: int = 8
 
-    # Steam 免费加速不处理
-    skip_free: bool = True
-
     # 关机 / 定时
     stop_on_shutdown: bool = True
     schedule_enabled: bool = False

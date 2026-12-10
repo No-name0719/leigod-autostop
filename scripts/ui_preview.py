@@ -20,11 +20,10 @@ def main() -> int:
     window = MainWindow()
     window.add_event("success", "已暂停计时", "账号时长已停止消耗，剩余 18小时45分（长时间无人操作）。")
     window.add_event("warn", "长时间无操作", "电脑已 15分00秒 无操作，雷神时长仍在走，再过 5分00秒 将暂停计时。")
-    window.add_event("info", "Steam 免费加速", "当前只有 Steam 商店/社区加速，不消耗时长，已跳过自动暂停。")
+    window.add_event("info", "计时状态", "每 15 秒同步一次账号剩余时长。")
     snap = Snapshot(
         status="running",
         accelerating=True,
-        free=False,
         stale=False,
         game_id=8712,
         game_name="杀戮尖塔2",

@@ -151,12 +151,12 @@ def test_no_action_before_threshold():
     assert engine.stop_calls == []
 
 
-def test_free_steam_skipped():
+def test_steam_free_is_not_special():
+    # Steam 是否免费与账号计时无关，空闲照样暂停
     monitor, engine, account, emitted, _ = make_monitor(running_event(free=True), idle_seconds=60 * 60)
     snap = monitor.tick()
-    assert snap.free and snap.billing == "免费（不消耗）"
-    assert account.pause_calls == 0
-    assert any("免费" in title for _, title, _ in emitted)
+    assert snap.billing == "计时中"
+    assert account.pause_calls == 1
 
 
 def test_stale_log_pauses_when_idle():

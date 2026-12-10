@@ -85,3 +85,19 @@ def test_timeinfo_mapping(tmp_path: Path, monkeypatch):
     assert info.seconds == 67534
     assert info.time_text == "18小时45分"
     assert account.cached() is info
+
+
+def test_pause_marks_cached_state_immediately(tmp_path: Path, monkeypatch):
+    (tmp_path / "http-2026-12-10.log").write_text(SAMPLE_HTTP_LINE, encoding="utf-8")
+    account = LeigodAccount(lambda: tmp_path)
+    monkeypatch.setattr(account, "_post", lambda *a, **k: {"code": 0, "data": []})
+    assert account.pause() is True
+    assert account.cached().paused is True
+
+
+def test_recover_400804_is_success(tmp_path: Path, monkeypatch):
+    (tmp_path / "http-2026-12-10.log").write_text(SAMPLE_HTTP_LINE, encoding="utf-8")
+    account = LeigodAccount(lambda: tmp_path)
+    monkeypatch.setattr(account, "_post", lambda *a, **k: {"code": 400804, "msg": "账号已经恢复，请勿重复操作"})
+    assert account.recover() is True
+    assert account.cached().paused is False

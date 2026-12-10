@@ -38,7 +38,6 @@ class Snapshot:
     ts: float = 0.0
     status: str = STATUS_UNKNOWN
     accelerating: bool = False
-    free: bool = False
     stale: bool = False
     game_id: int | None = None
     game_name: str = ""
@@ -75,7 +74,6 @@ class MonitorSettings:
     pause_enabled: bool = True
     pause_grace_seconds: float = 5 * 60
     stale_seconds: float = 8 * 60
-    skip_free: bool = True
     pause_time: bool = True
     auto_resume_on_blocked: bool = True
     game_processes: list[str] = field(default_factory=list)
@@ -116,7 +114,6 @@ class Monitor:
         self._remind_event_ts: float | None = None
         self._last_remind_at = 0.0
         self._stale_notice_event_ts: float | None = None
-        self._free_notice_event_ts: float | None = None
         self._action_cooldown_until = 0.0
         self._handled_blocked_ts = 0.0
         self._last_resume_attempt = 0.0
@@ -197,11 +194,9 @@ class Monitor:
         log_age = self.watcher.log_age
         stale = bool(last and last.running and log_age is not None and log_age > self.settings.stale_seconds)
         accelerating = bool(last and last.running)
-        free = bool(accelerating and last and last.is_free)
-
         playing = False
         playing_reason = ""
-        if accelerating and not free:
+        if accelerating:
             playing_info = self._detect_playing(self.settings.game_processes, idle_seconds, {os.getpid()})
             playing, playing_reason = playing_info.playing, playing_info.reason
             if playing and idle_seconds > PLAYING_IDLE_LIMIT:
@@ -211,7 +206,6 @@ class Monitor:
             ts=now,
             status=last.status if last else STATUS_UNKNOWN,
             accelerating=accelerating,
-            free=free,
             stale=stale,
             game_id=last.game_id if last else None,
             game_name=last.game_name if last else "",
@@ -231,7 +225,7 @@ class Monitor:
             time_left=info.time_text if info else "",
             time_seconds=info.seconds if info else 0,
             time_available=bool(info),
-            billing=self._billing_text(accelerating, free, snapshot_paused=info.paused if info else None),
+            billing=self._billing_text(accelerating, snapshot_paused=info.paused if info else None),
         )
 
         if not self.paused:
@@ -271,11 +265,6 @@ class Monitor:
 
     def _decide(self, snap: Snapshot, last: AcceleratingEvent | None, now: float) -> None:
         if snap.time_paused is True:
-            return
-        if snap.accelerating and snap.free and self.settings.skip_free:
-            if self._free_notice_event_ts != snap.last_event_ts:
-                self._free_notice_event_ts = snap.last_event_ts
-                self._emit("info", "Steam 免费加速", "当前只有 Steam 商店/社区加速，不消耗时长，已跳过自动暂停。")
             return
         if snap.stale:
             self._handle_stale(snap, now)
@@ -350,13 +339,11 @@ class Monitor:
         self._action_cooldown_until = now + 60.0
         self.pause_timing(reason)
 
-    def _billing_text(self, accelerating: bool, free: bool, snapshot_paused: bool | None) -> str:
+    def _billing_text(self, accelerating: bool, snapshot_paused: bool | None) -> str:
         if snapshot_paused is True:
             return "已暂停"
         if snapshot_paused is None:
             return "计时状态未知"
-        if free:
-            return "免费（不消耗）"
         if accelerating:
             return "计时中"
         return "计时中（未加速）"
@@ -374,12 +361,6 @@ class Monitor:
             snap.headline = "未找到雷神日志"
             snap.detail = "请确认雷神已安装，或在设置中手动指定安装目录。"
             snap.tone = "muted"
-            return
-
-        if snap.accelerating and snap.free:
-            snap.headline = "Steam 免费加速"
-            snap.detail = "仅 Steam 商店/社区加速，不消耗时长，已跳过自动暂停。"
-            snap.tone = "ok"
             return
 
         if snap.accelerating:

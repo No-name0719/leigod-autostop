@@ -93,7 +93,7 @@ class TimeInfo:
 class LeigodAccount:
     """账号时长操作。所有网络调用都做了缓存/失败降级，不阻塞主界面。"""
 
-    def __init__(self, log_dir_getter, ttl: float = 60.0) -> None:
+    def __init__(self, log_dir_getter, ttl: float = 15.0) -> None:
         self._get_log_dir = log_dir_getter
         self._ttl = ttl
         self._params: dict[str, str] | None = None
@@ -102,6 +102,8 @@ class LeigodAccount:
         self._info_ts = 0.0
         self._refreshing = False
         self._lock = threading.Lock()
+        self._hold_state: bool | None = None
+        self._hold_until = 0.0
         self.last_error = ""
 
     # ---------------------------------------------------------------- 凭证
@@ -182,6 +184,9 @@ class LeigodAccount:
             )
         except Exception:
             return None
+        if self._hold_state is not None and time.time() < self._hold_until and info.paused != self._hold_state:
+            # 服务端状态可能短暂滞后，先维持刚操作后的状态，避免界面来回跳
+            info.paused = self._hold_state
         with self._lock:
             self._info = info
             self._info_ts = time.time()
@@ -204,18 +209,35 @@ class LeigodAccount:
         return info
 
     # ---------------------------------------------------------------- 操作
+    def _mark_paused(self, paused: bool) -> None:
+        """先乐观更新缓存，让界面立即切换；随后再用服务端数据校正。"""
+        self._hold_state = paused
+        self._hold_until = time.time() + 8.0
+        with self._lock:
+            if self._info is not None:
+                self._info.paused = paused
+                self._info_ts = time.time()
+            else:
+                self._info = TimeInfo(paused, 0, "", 0, "", {})
+                self._info_ts = time.time()
+
     def pause(self) -> bool:
         payload = self._post(PAUSE_PATH)
-        ok = bool(payload and payload.get("code") in (0, 200))
+        code = (payload or {}).get("code")
+        ok = code in (0, 200, 400804, 400805)
         if ok:
-            self.refresh(force=True)
-            log.info("已暂停时长计时，剩余 %s", self._info.time_text if self._info else "?")
+            self._mark_paused(True)
+            log.info("已暂停时长计时")
+            threading.Thread(target=lambda: self.refresh(force=True), daemon=True).start()
         return ok
 
     def recover(self) -> bool:
         payload = self._post(RECOVER_PATH)
-        ok = bool(payload and payload.get("code") in (0, 200))
+        code = (payload or {}).get("code")
+        # 400804: 账号已经恢复，属于幂等成功
+        ok = code in (0, 200, 400804)
         if ok:
-            self.refresh(force=True)
+            self._mark_paused(False)
             log.info("已恢复时长计时")
+            threading.Thread(target=lambda: self.refresh(force=True), daemon=True).start()
         return ok

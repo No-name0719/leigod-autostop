@@ -34,7 +34,6 @@ def monitor_settings(cfg: Config) -> MonitorSettings:
         pause_enabled=cfg.auto_stop_enabled,
         pause_grace_seconds=cfg.auto_stop_grace_minutes * 60,
         stale_seconds=cfg.stale_minutes * 60,
-        skip_free=cfg.skip_free,
         pause_time=cfg.pause_time,
         auto_resume_on_blocked=cfg.auto_resume_on_blocked,
         game_processes=list(cfg.game_processes),
@@ -53,7 +52,7 @@ class AppController(QObject):
         self.watcher = LogWatcher(self._resolve_log_dir())
         self.engine = EngineClient(self.config.engine_port)
         self.idle = IdleTracker()
-        self.account = LeigodAccount(lambda: self.watcher.log_dir)
+        self.account = LeigodAccount(lambda: self.watcher.log_dir, ttl=15.0)
         state = load_state()
         self.monitor = Monitor(
             self.watcher,
@@ -126,9 +125,6 @@ class AppController(QObject):
         snapshot = self.monitor.snapshot
         if snapshot.time_paused is True:
             log.info("定时点到达，但计时已暂停")
-            return
-        if snapshot.free and self.config.skip_free:
-            log.info("定时点到达，但当前是 Steam 免费加速，跳过")
             return
         self.pause_timing("定时暂停")
 

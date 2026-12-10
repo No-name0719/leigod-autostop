@@ -101,18 +101,6 @@ class SettingsDialog(QDialog):
         stale_form.addRow("", hint)
         form_outer.addWidget(stale_group)
 
-        # 加速类型
-        type_group = QGroupBox("加速类型")
-        type_layout = QVBoxLayout(type_group)
-        self.skip_free_check = QCheckBox("仅 Steam 商店/社区加速时跳过（不消耗时长）")
-        self.skip_free_check.setChecked(cfg.skip_free)
-        type_layout.addWidget(self.skip_free_check)
-        type_hint = QLabel("Steam 商店/社区（game_id=109）由客户端标记为免费时长；在 Steam 中启动的具体游戏仍会计费。")
-        type_hint.setObjectName("Hint")
-        type_hint.setWordWrap(True)
-        type_layout.addWidget(type_hint)
-        form_outer.addWidget(type_group)
-
         # 关机与定时
         power_group = QGroupBox("关机与定时")
         power_layout = QVBoxLayout(power_group)
@@ -213,7 +201,6 @@ class SettingsDialog(QDialog):
         cfg.pause_time = self.pause_time_check.isChecked()
         cfg.auto_resume_on_blocked = self.auto_resume_check.isChecked()
         cfg.stale_minutes = self.stale_spin.value()
-        cfg.skip_free = self.skip_free_check.isChecked()
         cfg.stop_on_shutdown = self.shutdown_check.isChecked()
         cfg.schedule_enabled = self.schedule_check.isChecked()
         cfg.schedule_times = self._parse_times(self.schedule_edit.text())

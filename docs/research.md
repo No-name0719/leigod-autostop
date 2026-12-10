@@ -183,7 +183,8 @@ after   pause_status=0  remaining=67532
 - `game_id=109`（Steam商店|社区）：`"isFreeTime":true` → 不消耗时长；
 - `game_id=8712`（杀戮尖塔2）：`"isFreeTime":false` → 消耗时长。
 
-客户端在免费加速时会显示免费标识。因此「仅 Steam 加速」可以安全忽略（默认不自动停止）。
+`isFreeTime` 只是客户端对**该次加速**的计费标记，和账号级计时开关是两套状态：
+本工具只监控 `pause_status`，不再依据 Steam 免费标记做跳过。
 注意：这只覆盖「Steam 商店/社区」本身；在 Steam 里启动的具体游戏仍按付费游戏计费。
 
 ## 6. 需求可行性结论

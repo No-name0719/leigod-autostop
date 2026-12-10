@@ -45,7 +45,6 @@ def write_samples() -> None:
         "auto_stop_enabled": True,
         "auto_stop_grace_minutes": 0,
         "stale_minutes": 30,
-        "skip_free": False,
         "pause_time": True,
         "auto_resume_on_blocked": False,
         "stop_on_shutdown": False,
