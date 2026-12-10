@@ -69,6 +69,7 @@ class AppController(QObject):
         self.window.settings_requested.connect(self.open_settings)
         self.window.refresh_requested.connect(self.poll_now)
         self.window.hide_requested.connect(self._on_hidden)
+        self.window.quit_requested.connect(self.quit)
 
         self.tray = Tray(self)
 

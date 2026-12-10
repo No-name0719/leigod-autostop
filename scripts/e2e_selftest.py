@@ -60,6 +60,7 @@ def write_samples() -> None:
 def main() -> int:
     write_samples()
     os.environ["LEIGOD_AUTOSTOP_CONFIG"] = str(CONFIG)
+    os.environ["LEIGOD_AUTOSTOP_STATE"] = str(TMP / "state.json")
 
     from PyQt5.QtCore import QTimer
     from PyQt5.QtWidgets import QApplication
@@ -78,6 +79,8 @@ def main() -> int:
 
     controller = AppController(app)
     controller.start(minimized=True)
+    # 固定空闲时长，避免依赖运行测试时用户是否正在操作电脑
+    controller.idle.poll = lambda: (3600.0, False)
 
     result = {"ok": False}
 

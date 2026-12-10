@@ -16,6 +16,7 @@ from PyQt5.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QVBoxLayout,
@@ -194,6 +195,7 @@ class MainWindow(QMainWindow):
     settings_requested = pyqtSignal()
     refresh_requested = pyqtSignal()
     hide_requested = pyqtSignal()
+    quit_requested = pyqtSignal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -333,6 +335,7 @@ class MainWindow(QMainWindow):
             self.hide_requested.emit()
         else:
             event.accept()
+            self.quit_requested.emit()
 
     def _open_log_dir(self) -> None:
         from ..paths import find_install_dir, find_log_dir
@@ -343,3 +346,5 @@ class MainWindow(QMainWindow):
         log_dir = find_log_dir(install, cfg.log_dir)
         if log_dir and log_dir.is_dir():
             os.startfile(str(log_dir))  # noqa: S606
+        else:
+            QMessageBox.information(self, APP_TITLE, "没有找到雷神日志目录，请在设置里指定安装路径。")

@@ -35,6 +35,9 @@ def config_path() -> Path:
 
 
 def state_path() -> Path:
+    override = os.environ.get("LEIGOD_AUTOSTOP_STATE")
+    if override:
+        return Path(override)
     return app_data_dir() / "state.json"
 
 
