@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "LeigodAutoStop"
-APP_TITLE = "雷神自动停加速"
+APP_TITLE = "雷神计时守护"
 APP_VERSION = "1.0.0"
 
 # 常见安装位置，按优先级排列（找不到时用户可在设置里手动指定）

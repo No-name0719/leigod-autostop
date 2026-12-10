@@ -33,13 +33,17 @@
 
 ## 快速开始
 
-```text
-dist\LeigodAutoStop.exe
-```
+### 安装版（推荐）
 
-首次启动自动探测雷神安装目录；找不到就在「设置 → 雷神路径」里手动指定。
+到 [Releases](https://github.com/No-name0719/leigod-autostop/releases/latest) 下载 `LeigodAutoStop-Setup-1.0.0.exe`：
 
-源码运行：
+1. 双击安装（当前用户，**不需要管理员权限**），默认装到 `%LOCALAPPDATA%\Programs\LeigodAutoStop`；
+2. 安装程序会关闭正在运行的本工具，创建开始菜单和可选的桌面快捷方式，并注册卸载项；
+3. 从开始菜单/桌面启动，首次启动自动探测雷神安装目录，找不到就在「设置 → 雷神路径」里手动指定。
+
+> 仓库不包含编译产物（`dist/` 已 gitignore），请使用 Release 安装包或按下面的步骤自行构建。
+
+### 源码运行
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -115,9 +119,17 @@ schtasks /Create /TN "LeigodAutoStop-Daily" /TR "\"D:\path\LeigodAutoStop.exe\" 
 
 ## 构建与测试
 
+仓库**不包含 CI 配置**，Release 安装包在本地构建：
+
 ```powershell
 python -m pip install -r requirements.txt pyinstaller
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1   # dist\LeigodAutoStop.exe
+
+# 1) 单文件 exe -> dist\LeigodAutoStop.exe
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+
+# 2) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.0.exe
+#    需要 NSIS 3.x；可设置环境变量 NSIS_DIR 指向含 makensis.exe 的目录
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
 python -m pytest -q                 # 38 个单元测试
 python scripts/e2e_selftest.py      # 合成日志 + 真实计时接口：暂停 -> 校验 -> 恢复
@@ -128,6 +140,9 @@ python scripts/e2e_selftest.py      # 合成日志 + 真实计时接口：暂停
 **暂停计时后，雷神页面上的时间还在跳？**
 客户端页面是**本地倒计时**，它不知道外部程序已经暂停了计时；点一下页面里的「停止加速/暂停时长」、切换页面或重启客户端后会同步成真实剩余时长。
 服务端时长在你调用暂停的那一刻就已经冻结，页面跳秒只是显示滞后，不会真的多扣。本工具无法从普通权限进程强制刷新客户端页面（客户端以管理员权限运行）。
+
+**怎么卸载？**
+Windows「设置 → 应用 → 雷神计时守护 → 卸载」，或开始菜单里右键卸载。卸载会删除程序、快捷方式和开机自启项，保留 `%APPDATA%\LeigodAutoStop` 下的配置与日志。
 
 **为什么点了「停止加速」还在扣时长？**
 因为加速和计时是两套状态。客户端按钮只结束加速会话；计时要单独「暂停时长」。本工具直接调暂停接口。

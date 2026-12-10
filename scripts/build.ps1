@@ -1,4 +1,4 @@
-# 构建单文件 exe（需要先安装 requirements 与 pyinstaller）
+﻿# 构建单文件 exe（需要先安装 requirements 与 pyinstaller）
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
@@ -7,6 +7,7 @@ python -m PyInstaller `
     --noconfirm --clean --onefile --windowed `
     --name LeigodAutoStop `
     --icon assets/app.ico `
+    --version-file assets/version_info.txt `
     --add-data "assets;assets" `
     --hidden-import win32api `
     --hidden-import win32event `
