@@ -122,3 +122,16 @@ def test_watcher_missing_dir():
     assert watcher.poll() == []
     assert watcher.available is False
     assert watcher.log_age is None
+
+
+def test_watcher_detects_paused_start_block(tmp_path: Path):
+    log_dir = tmp_path / "llogs"
+    log_dir.mkdir()
+    line = (
+        '[1][2026-12-10 16:11:03.387] [info]  ipc handle start-acc with [{"game_id":8712}]\n'
+        '[1][2026-12-10 16:11:03.600] [error] startAcc error {"code":10007,"msg":"时长暂停中"}\n'
+    )
+    (log_dir / "main-2026-12-10.log").write_text(line, encoding="utf-8")
+    watcher = LogWatcher(log_dir)
+    watcher.poll()
+    assert watcher.last_pause_blocked_ts > 0
