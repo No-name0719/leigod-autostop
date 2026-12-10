@@ -51,7 +51,7 @@ class SettingsDialog(QDialog):
         form_outer.setSpacing(6)
 
         # 空闲判定
-        idle_group = QGroupBox("空闲判定与自动停止")
+        idle_group = QGroupBox("空闲判定与自动暂停计时")
         idle_form = QFormLayout(idle_group)
         idle_form.setLabelAlignment(Qt.AlignRight)
         idle_form.setSpacing(9)
@@ -68,7 +68,7 @@ class SettingsDialog(QDialog):
         self.repeat_spin.setValue(cfg.repeat_remind_minutes)
         idle_form.addRow("提醒重复间隔", self.repeat_spin)
 
-        self.auto_stop_check = QCheckBox("空闲后自动停止加速")
+        self.auto_stop_check = QCheckBox("空闲后自动暂停计时（停止消耗时长）")
         self.auto_stop_check.setChecked(cfg.auto_stop_enabled)
         idle_form.addRow("", self.auto_stop_check)
 
@@ -77,6 +77,14 @@ class SettingsDialog(QDialog):
         self.grace_spin.setSuffix(" 分钟")
         self.grace_spin.setValue(cfg.auto_stop_grace_minutes)
         idle_form.addRow("提醒后额外等待", self.grace_spin)
+
+        self.pause_time_check = QCheckBox("允许通过接口暂停账号计时（需要客户端登录信息）")
+        self.pause_time_check.setChecked(cfg.pause_time)
+        idle_form.addRow("", self.pause_time_check)
+
+        self.auto_resume_check = QCheckBox("开始加速被「时长暂停」拦截时自动恢复计时")
+        self.auto_resume_check.setChecked(cfg.auto_resume_on_blocked)
+        idle_form.addRow("", self.auto_resume_check)
         form_outer.addWidget(idle_group)
 
         # 异常兜底
@@ -108,12 +116,12 @@ class SettingsDialog(QDialog):
         # 关机与定时
         power_group = QGroupBox("关机与定时")
         power_layout = QVBoxLayout(power_group)
-        self.shutdown_check = QCheckBox("关机/重启前自动停止加速")
+        self.shutdown_check = QCheckBox("关机/重启前暂停计时")
         self.shutdown_check.setChecked(cfg.stop_on_shutdown)
         power_layout.addWidget(self.shutdown_check)
 
         schedule_row = QHBoxLayout()
-        self.schedule_check = QCheckBox("启用每日定时停止")
+        self.schedule_check = QCheckBox("启用每日定时暂停")
         self.schedule_check.setChecked(cfg.schedule_enabled)
         schedule_row.addWidget(self.schedule_check)
         power_layout.addLayout(schedule_row)
@@ -202,6 +210,8 @@ class SettingsDialog(QDialog):
         cfg.repeat_remind_minutes = self.repeat_spin.value()
         cfg.auto_stop_enabled = self.auto_stop_check.isChecked()
         cfg.auto_stop_grace_minutes = self.grace_spin.value()
+        cfg.pause_time = self.pause_time_check.isChecked()
+        cfg.auto_resume_on_blocked = self.auto_resume_check.isChecked()
         cfg.stale_minutes = self.stale_spin.value()
         cfg.skip_free = self.skip_free_check.isChecked()
         cfg.stop_on_shutdown = self.shutdown_check.isChecked()

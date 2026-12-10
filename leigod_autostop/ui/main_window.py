@@ -7,7 +7,7 @@ import time
 from typing import TYPE_CHECKING
 
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
+from PyQt5.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt5.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -79,11 +79,11 @@ class StatusDot(QWidget):
 class Chip(QLabel):
     def __init__(self, text: str = "", parent=None) -> None:
         super().__init__(text, parent)
-        self.set_tone("#5b6371", "#171a21")
+        self.set_tone("#5b6371")
 
-    def set_tone(self, color: str, background: str = "#171a21") -> None:
+    def set_tone(self, color: str) -> None:
         self.setStyleSheet(
-            f"color: {color}; background: {background}; border: 1px solid {color}33;"
+            f"color: {color}; background: {color}14; border: 1px solid {color}33;"
             "border-radius: 9px; padding: 3px 10px; font-size: 12px;"
         )
 
@@ -110,11 +110,11 @@ class Banner(QFrame):
 
         chips = QHBoxLayout()
         chips.setSpacing(8)
-        self.chip_billing = Chip("计费 —")
+        self.chip_time = Chip("计时 —")
         self.chip_idle = Chip("空闲 —")
         self.chip_log = Chip("日志 —")
         self.chip_engine = Chip("引擎 —")
-        for chip in (self.chip_billing, self.chip_idle, self.chip_log, self.chip_engine):
+        for chip in (self.chip_time, self.chip_idle, self.chip_log, self.chip_engine):
             chips.addWidget(chip)
         chips.addStretch(1)
 
@@ -131,18 +131,17 @@ class Banner(QFrame):
             f"QFrame#Banner {{ background: #171a21; border: 1px solid {color}55; border-radius: 14px; }}"
         )
 
-        billing_color = {
-            "计费中": TONE_COLORS["active"],
-            "可能仍在计费": TONE_COLORS["warn"],
-            "免费（不消耗时长）": TONE_COLORS["ok"],
-            "未计费": TONE_COLORS["idle"],
-            "未知": TONE_COLORS["muted"],
-        }.get(snap.billing, TONE_COLORS["idle"])
-        self.chip_billing.setText(snap.billing)
-        self.chip_billing.set_tone(billing_color)
+        if snap.time_paused is True:
+            time_text, time_color = f"已暂停 {snap.time_left}".strip(), TONE_COLORS["ok"]
+        elif snap.time_available:
+            time_text, time_color = f"计时中 {snap.time_left}".strip(), TONE_COLORS["warn"]
+        else:
+            time_text, time_color = "计时状态未知", TONE_COLORS["muted"]
+        self.chip_time.setText(time_text)
+        self.chip_time.set_tone(time_color)
 
         idle_text = "已锁屏" if snap.locked else format_duration(snap.idle_seconds)
-        idle_color = TONE_COLORS["warn"] if snap.idle_seconds >= 15 * 60 and not snap.locked else TONE_COLORS["idle"]
+        idle_color = TONE_COLORS["warn"] if snap.idle_seconds >= 15 * 60 else TONE_COLORS["idle"]
         self.chip_idle.setText(f"空闲 {idle_text}")
         self.chip_idle.set_tone(idle_color)
 
@@ -186,15 +185,13 @@ class InfoCard(QFrame):
     def set_value(self, value: str, sub: str = "", color: str = "") -> None:
         self.value_label.setText(value)
         self.sub_label.setText(sub)
-        if color:
-            self.value_label.setStyleSheet(f"color: {color};")
+        self.value_label.setStyleSheet(f"color: {color};" if color else "")
 
 
 class MainWindow(QMainWindow):
-    stop_requested = pyqtSignal()
+    toggle_requested = pyqtSignal()
     settings_requested = pyqtSignal()
     refresh_requested = pyqtSignal()
-    hide_requested = pyqtSignal()
     quit_requested = pyqtSignal()
 
     def __init__(self, parent=None) -> None:
@@ -203,7 +200,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(760, 660)
         self.resize(800, 700)
         self._minimize_on_close = True
-        self._monitoring = True
+
         root = QWidget()
         root.setObjectName("Root")
         self.setCentralWidget(root)
@@ -211,13 +208,12 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(24, 20, 24, 16)
         outer.setSpacing(14)
 
-        # 头部
         header = QHBoxLayout()
         text_box = QVBoxLayout()
         text_box.setSpacing(2)
         title = QLabel(APP_TITLE)
         title.setObjectName("AppTitle")
-        subtitle = QLabel("监控雷神加速状态，离开时自动停止计时")
+        subtitle = QLabel("账号时长只要没暂停就一直在走，离开时自动暂停计时")
         subtitle.setObjectName("AppSubtitle")
         text_box.addWidget(title)
         text_box.addWidget(subtitle)
@@ -229,42 +225,38 @@ class MainWindow(QMainWindow):
         header.addWidget(self.settings_btn)
         outer.addLayout(header)
 
-        # 状态横幅
         self.banner = Banner()
         outer.addWidget(self.banner)
 
-        # 信息卡片
         grid = QGridLayout()
         grid.setSpacing(10)
         self.card_idle = InfoCard("空闲时长")
-        self.card_billing = InfoCard("计费状态")
+        self.card_time = InfoCard("账号时长")
         self.card_engine = InfoCard("客户端 / 引擎")
-        self.card_schedule = InfoCard("下次定时停止")
+        self.card_schedule = InfoCard("下次定时暂停")
         grid.addWidget(self.card_idle, 0, 0)
-        grid.addWidget(self.card_billing, 0, 1)
+        grid.addWidget(self.card_time, 0, 1)
         grid.addWidget(self.card_engine, 1, 0)
         grid.addWidget(self.card_schedule, 1, 1)
         outer.addLayout(grid)
 
-        # 操作
         actions = QHBoxLayout()
         actions.setSpacing(10)
-        self.stop_btn = QPushButton("立即停止加速")
-        self.stop_btn.setObjectName("Danger")
-        self.stop_btn.setMinimumHeight(40)
-        self.stop_btn.clicked.connect(self.stop_requested.emit)
+        self.toggle_btn = QPushButton("暂停计时")
+        self.toggle_btn.setObjectName("Danger")
+        self.toggle_btn.setMinimumHeight(40)
+        self.toggle_btn.clicked.connect(self.toggle_requested.emit)
         self.refresh_btn = QPushButton("刷新状态")
         self.refresh_btn.setObjectName("Ghost")
         self.refresh_btn.clicked.connect(self.refresh_requested.emit)
         self.log_btn = QPushButton("打开日志目录")
         self.log_btn.setObjectName("Ghost")
         self.log_btn.clicked.connect(self._open_log_dir)
-        actions.addWidget(self.stop_btn, 2)
+        actions.addWidget(self.toggle_btn, 2)
         actions.addWidget(self.refresh_btn, 1)
         actions.addWidget(self.log_btn, 1)
         outer.addLayout(actions)
 
-        # 事件列表
         events_head = QHBoxLayout()
         events_title = QLabel("事件记录")
         events_title.setObjectName("CardTitle")
@@ -277,7 +269,6 @@ class MainWindow(QMainWindow):
         outer.addLayout(events_head)
 
         self.events = QListWidget()
-        self.events.setAlternatingRowColors(False)
         self.events.setMinimumHeight(150)
         outer.addWidget(self.events, 1)
 
@@ -296,20 +287,28 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ 更新
     def update_snapshot(self, snap: "Snapshot", monitoring: bool, next_run: str) -> None:
         self.banner.apply(snap)
+        paused = snap.time_paused is True
 
-        idle_text = "已锁屏" if snap.locked else format_duration(snap.idle_seconds)
-        self.card_idle.set_value(idle_text, "锁屏时间也计入空闲")
-        self.card_billing.set_value(
-            snap.billing,
-            "Steam 商店/社区为免费加速" if snap.free else "依据客户端日志与计费标记判断",
-            color=TONE_COLORS["ok"] if snap.free else "",
+        self.card_idle.set_value(
+            "已锁屏" if snap.locked else format_duration(snap.idle_seconds),
+            "锁屏时间也计入空闲",
+        )
+        self.card_time.set_value(
+            snap.time_left or "—",
+            "计时已暂停，不再消耗" if paused else ("计时中，剩余时长会持续减少" if snap.time_available else "读不到计时状态"),
+            color=TONE_COLORS["ok"] if paused else (TONE_COLORS["warn"] if snap.time_available else ""),
         )
         client = "运行中" if snap.client_running else "未运行"
         engine = "就绪" if snap.engine_reachable else ("无响应" if snap.engine_running else "未运行")
         self.card_engine.set_value(f"{client} / {engine}", snap.log_file or "无日志文件")
-        self.card_schedule.set_value(next_run, "可在设置中开启定时停止")
+        self.card_schedule.set_value(next_run, "可在设置中开启定时暂停")
 
-        self.stop_btn.setEnabled(snap.engine_reachable)
+        self.toggle_btn.setText("恢复计时" if paused else "暂停计时")
+        self.toggle_btn.setObjectName("Primary" if paused else "Danger")
+        self.toggle_btn.style().unpolish(self.toggle_btn)
+        self.toggle_btn.style().polish(self.toggle_btn)
+        self.toggle_btn.setEnabled(bool(snap.time_available) or snap.engine_reachable)
+
         self.footer_label.setText("监控中" if monitoring else "监控已暂停")
 
     def add_event(self, level: str, title: str, message: str) -> None:
@@ -321,7 +320,6 @@ class MainWindow(QMainWindow):
             self.events.takeItem(self.events.count() - 1)
 
     def set_monitoring(self, enabled: bool) -> None:
-        self._monitoring = enabled
         self.footer_label.setText("监控中" if enabled else "监控已暂停")
 
     def set_minimize_on_close(self, enabled: bool) -> None:
@@ -332,14 +330,13 @@ class MainWindow(QMainWindow):
         if self._minimize_on_close:
             event.ignore()
             self.hide()
-            self.hide_requested.emit()
         else:
             event.accept()
             self.quit_requested.emit()
 
     def _open_log_dir(self) -> None:
-        from ..paths import find_install_dir, find_log_dir
         from ..config import load_config
+        from ..paths import find_install_dir, find_log_dir
 
         cfg = load_config()
         install = find_install_dir(cfg.leigod_dir)

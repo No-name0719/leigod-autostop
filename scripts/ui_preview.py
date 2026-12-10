@@ -18,9 +18,9 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setStyleSheet(QSS)
     window = MainWindow()
-    window.add_event("success", "已停止加速", "雷神加速已关闭（长时间无人操作，耗时 120 ms）")
-    window.add_event("warn", "长时间无操作", "电脑已 15分00秒 无操作，雷神仍在为《杀戮尖塔2》加速，再过 5分00秒 将自动停止。")
-    window.add_event("info", "Steam 免费加速", "当前只有 Steam 商店/社区加速，不消耗时长，已跳过自动停止。")
+    window.add_event("success", "已暂停计时", "账号时长已停止消耗，剩余 18小时45分（长时间无人操作）。")
+    window.add_event("warn", "长时间无操作", "电脑已 15分00秒 无操作，雷神时长仍在走，再过 5分00秒 将暂停计时。")
+    window.add_event("info", "Steam 免费加速", "当前只有 Steam 商店/社区加速，不消耗时长，已跳过自动暂停。")
     snap = Snapshot(
         status="running",
         accelerating=True,
@@ -39,10 +39,14 @@ def main() -> int:
         locked=False,
         playing=False,
         last_event_ts=1.0,
+        time_paused=False,
+        time_left="18小时45分",
+        time_seconds=67500,
+        time_available=True,
     )
     snap.headline = "加速中"
     snap.detail = "《杀戮尖塔2》 · 华南-香港-3513 (电信)"
-    snap.billing = "计费中"
+    snap.billing = "计时中"
     snap.tone = "active"
     window.update_snapshot(snap, True, "今天 03:00")
     window.show()

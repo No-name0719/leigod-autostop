@@ -42,8 +42,10 @@ class Tray(QSystemTrayIcon):
 
         self.show_action = QAction("显示主界面", self._menu)
         self.show_action.triggered.connect(controller.show_window)
-        self.stop_action = QAction("立即停止加速", self._menu)
-        self.stop_action.triggered.connect(lambda: controller.stop_now("托盘菜单"))
+        self.pause_time_action = QAction("暂停计时", self._menu)
+        self.pause_time_action.triggered.connect(lambda: controller.pause_timing("托盘菜单"))
+        self.resume_time_action = QAction("恢复计时", self._menu)
+        self.resume_time_action.triggered.connect(lambda: controller.resume_timing("托盘菜单"))
         self.pause_action = QAction("暂停监控", self._menu)
         self.pause_action.setCheckable(True)
         self.pause_action.toggled.connect(controller.set_monitoring)
@@ -53,7 +55,8 @@ class Tray(QSystemTrayIcon):
         self.quit_action.triggered.connect(controller.quit)
 
         self._menu.addAction(self.show_action)
-        self._menu.addAction(self.stop_action)
+        self._menu.addAction(self.pause_time_action)
+        self._menu.addAction(self.resume_time_action)
         self._menu.addSeparator()
         self._menu.addAction(self.pause_action)
         self._menu.addAction(self.settings_action)
@@ -61,6 +64,11 @@ class Tray(QSystemTrayIcon):
         self._menu.addAction(self.quit_action)
         self.setContextMenu(self._menu)
         self.activated.connect(self._on_activated)
+        self.resume_time_action.setVisible(False)
+
+    def set_paused(self, paused: bool | None) -> None:
+        self.pause_time_action.setVisible(paused is not True)
+        self.resume_time_action.setVisible(paused is True)
 
     def _on_activated(self, reason) -> None:
         if reason in (QSystemTrayIcon.DoubleClick, QSystemTrayIcon.Trigger):
