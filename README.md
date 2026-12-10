@@ -35,7 +35,7 @@
 
 ### 安装版（推荐）
 
-到 [Releases](https://github.com/No-name0719/leigod-autostop/releases/latest) 下载 `LeigodAutoStop-Setup-1.0.2.exe`：
+到 [Releases](https://github.com/No-name0719/leigod-autostop/releases/latest) 下载 `LeigodAutoStop-Setup-1.0.3.exe`：
 
 1. 双击安装（当前用户，**不需要管理员权限**），默认装到 `%LOCALAPPDATA%\Programs\LeigodAutoStop`；
 2. 安装程序会关闭正在运行的本工具，创建开始菜单和可选的桌面快捷方式，并注册卸载项；
@@ -45,10 +45,14 @@
 
 ### 源码运行
 
+源码仓库**不包含 `dist\` 构建产物**，需要 Python 3.10+：
+
 ```powershell
 python -m pip install -r requirements.txt
 python -m leigod_autostop
 ```
+
+缺少 PyQt5 等依赖时，启动会直接提示安装命令，而不是抛原始 traceback。首次使用可先跑 `python -m leigod_autostop --diagnose` 确认能定位到雷神。
 
 ## 关键事实（实测，2026-12-10）
 
@@ -93,7 +97,7 @@ token 约 7 天有效，客户端运行时每 10 分钟刷新一次日志，本�
 | `auto_stop_grace_minutes` | 5 | 提醒后额外等待多久再暂停 |
 | `stale_minutes` | 8 | 日志停滞判定阈值 |
 | `pause_time` | true | 允许调用计时接口（关闭则退化为只停加速） |
-| `auto_resume_on_blocked` | true | 开始加速被暂停拦截时自动恢复 |
+| `auto_resume_on_blocked` | true | 开始加速被暂停拦截时自动开启时长 |
 | `stop_on_shutdown` | true | 关机/重启前暂停计时 |
 | `schedule_enabled` / `schedule_times` | false / `["03:00"]` | 每日定时暂停 |
 | `game_processes` | `[]` | 额外游戏进程名（子串匹配，如 `GTA5.exe`） |
@@ -109,8 +113,33 @@ token 约 7 天有效，客户端运行时每 10 分钟刷新一次日志，本�
 python -m leigod_autostop                启动窗口
 python -m leigod_autostop --minimized    最小化到托盘
 python -m leigod_autostop --stop-now     只暂停一次计时（适合计划任务）
-python -m leigod_autostop --diagnose     打印安装目录、日志、进程、引擎连通性
+python -m leigod_autostop --diagnose     打印安装目录、客户端版本、日志、进程、引擎连通性（含排查提示）
 ```
+
+### 环境变量（排障用）
+
+| 变量 | 作用 |
+| --- | --- |
+| `LEIGOD_HOME` | 直接指定雷神安装目录，优先级高于进程/注册表探测 |
+| `LEIGOD_AUTOSTOP_CONFIG` | 指定配置文件路径（默认 `%APPDATA%\LeigodAutoStop\config.json`） |
+| `LEIGOD_AUTOSTOP_STATE` | 指定状态文件路径（默认 `%APPDATA%\LeigodAutoStop\state.json`） |
+
+```powershell
+$env:LEIGOD_HOME='D:\tool\LeiGod_Acc'
+python -m leigod_autostop --diagnose
+```
+
+### 安装目录探测顺序
+
+1. 设置里的 `leigod_dir`（GUI「设置 → 雷神路径」）；
+2. 环境变量 `LEIGOD_HOME`；
+3. 正在运行的 `leigod.exe` 进程路径；
+4. 卸载注册表 `HKCU/HKLM/WOW6432Node ...\Uninstall`：`DisplayName` 匹配「雷神 / Leigod」，读取 `InstallLocation` 或 `DisplayIcon`；
+5. 内置常见目录。
+
+第 3、4 步拿到的候选目录都会用「`leigod.exe` + `resources`」再校验一次；注册表里的 `InstallLocation` 可能已过期，不会直接采信。
+
+> 客户端版本以安装目录 `version_f.txt` 为准（`--diagnose` 的 `client_version`）；注册表 `DisplayVersion` 可能滞后，例如本机注册表是 11.2.1.8、文件是 11.3.3.2。
 
 用计划任务兜底：
 
@@ -131,15 +160,21 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 2) onedir 版（安装包使用，启动更快）-> dist\onedir\LeigodAutoStop\
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Onedir
 
-# 3) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.2.exe
+# 3) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.3.exe
 #    需要 NSIS 3.x；可设置环境变量 NSIS_DIR 指向含 makensis.exe 的目录
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
-python -m pytest -q                 # 44 个单元测试
+python -m pytest -q                 # 52 个单元测试
 python scripts/e2e_selftest.py      # 合成日志 + 真实计时接口：暂停 -> 校验 -> 恢复
 ```
 
 ## 常见问题
+
+**`--diagnose` 输出 `install_dir: null` / 找不到雷神？**
+先看输出的 `hints`：可能是没装、没启动客户端，或安装在非默认目录。可在「设置 → 雷神路径」手动指定，或设置 `LEIGOD_HOME`，或把 `leigod_dir` 写进配置文件。程序现在也会自动读卸载注册表里的安装位置。
+
+**启动时报缺少 PyQt5 / 依赖？**
+源码运行先执行 `python -m pip install -r requirements.txt`；安装版请重新安装 Release 包。`--diagnose` 不依赖 PyQt5，可以先用它定位环境问题。
 
 **暂停计时后，雷神页面上的时间还在跳？**
 客户端页面是**本地倒计时**，它不知道外部程序已经暂停了计时；点一下页面里的「停止加速/暂停时长」、切换页面或重启客户端后会同步成真实剩余时长。
