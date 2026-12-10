@@ -364,7 +364,10 @@ class Monitor:
     def _fill_text(self, snap: Snapshot) -> None:
         if snap.time_paused is True:
             snap.headline = "时长已暂停"
-            snap.detail = f"计时已停止{'，剩余 ' + snap.time_left if snap.time_left else ''}；加速会一并结束。"
+            snap.detail = (
+                f"计时已停止{'，剩余 ' + snap.time_left if snap.time_left else ''}；加速会一并结束。"
+                "客户端页面可能仍会跳秒，点一下停止/刷新后即同步（服务端已冻结，不会多扣）。"
+            )
             snap.tone = "ok"
             return
         if not snap.log_available and not snap.time_available:
