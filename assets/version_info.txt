@@ -1,7 +1,7 @@
 ﻿VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 0, 0),
-    prodvers=(1, 0, 0, 0),
+    filevers=(1, 0, 1, 0),
+    prodvers=(1, 0, 1, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -14,11 +14,11 @@
       StringTable('080404B0', [
         StringStruct('CompanyName', 'LeigodAutoStop'),
         StringStruct('FileDescription', '雷神计时守护'),
-        StringStruct('FileVersion', '1.0.0'),
+        StringStruct('FileVersion', '1.0.1'),
         StringStruct('InternalName', 'LeigodAutoStop'),
         StringStruct('OriginalFilename', 'LeigodAutoStop.exe'),
         StringStruct('ProductName', '雷神计时守护'),
-        StringStruct('ProductVersion', '1.0.0')
+        StringStruct('ProductVersion', '1.0.1')
       ])
     ]),
     VarFileInfo([VarStruct('Translation', [2052, 1200])])

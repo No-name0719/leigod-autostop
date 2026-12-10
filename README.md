@@ -28,14 +28,14 @@
 | 自动恢复计时 | 检测到「开始加速被时长暂停拦截」（日志 `code=10007`）时自动恢复，并提示重新点加速；不提供手动「恢复」按钮 |
 | 关机暂停 | 拦截 `WM_QUERYENDSESSION`，关机/重启前暂停计时（避免关机期间继续扣时长） |
 | 每日定时 | 可配置多个时间点（如 `03:00`），到点自动暂停计时 |
-| 托盘常驻 | 关闭窗口不退出；托盘可暂停计时、暂停监控、退出 |
+| 托盘常驻 | 关闭窗口不退出；托盘可暂停计时、暂停监控、退出；可在设置里关闭托盘图标（默认显示） |
 | 开机自启 | 可选写入当前用户 Run 键，带 `--minimized` 静默启动 |
 
 ## 快速开始
 
 ### 安装版（推荐）
 
-到 [Releases](https://github.com/No-name0719/leigod-autostop/releases/latest) 下载 `LeigodAutoStop-Setup-1.0.0.exe`：
+到 [Releases](https://github.com/No-name0719/leigod-autostop/releases/latest) 下载 `LeigodAutoStop-Setup-1.0.1.exe`：
 
 1. 双击安装（当前用户，**不需要管理员权限**），默认装到 `%LOCALAPPDATA%\Programs\LeigodAutoStop`；
 2. 安装程序会关闭正在运行的本工具，创建开始菜单和可选的桌面快捷方式，并注册卸载项；
@@ -99,6 +99,7 @@ token 约 7 天有效，客户端运行时每 10 分钟刷新一次日志，本�
 | `game_processes` | `[]` | 额外游戏进程名（子串匹配，如 `GTA5.exe`） |
 | `start_with_windows` | false | 开机自启 |
 | `minimize_to_tray` | true | 关闭窗口最小化到托盘 |
+| `show_tray_icon` | true | 是否在系统托盘显示图标；关闭后关闭窗口即退出 |
 | `engine_port` | 10908 | 本地引擎端口 |
 | `leigod_dir` / `log_dir` | 空 | 手动指定安装目录/日志目录 |
 
@@ -130,11 +131,11 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 2) onedir 版（安装包使用，启动更快）-> dist\onedir\LeigodAutoStop\
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Onedir
 
-# 3) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.0.exe
+# 3) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.1.exe
 #    需要 NSIS 3.x；可设置环境变量 NSIS_DIR 指向含 makensis.exe 的目录
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
-python -m pytest -q                 # 40 个单元测试
+python -m pytest -q                 # 41 个单元测试
 python scripts/e2e_selftest.py      # 合成日志 + 真实计时接口：暂停 -> 校验 -> 恢复
 ```
 

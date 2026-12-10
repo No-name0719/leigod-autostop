@@ -67,7 +67,7 @@ class AppController(QObject):
         self.scheduler = DailyScheduler(self.config.schedule_times if self.config.schedule_enabled else [])
 
         self.window = MainWindow()
-        self.window.set_minimize_on_close(self.config.minimize_to_tray)
+        self.window.set_minimize_on_close(self.config.minimize_to_tray and self.config.show_tray_icon)
         self.window.toggle_requested.connect(self.toggle_timing)
         self.window.settings_requested.connect(self.open_settings)
         self.window.refresh_requested.connect(self.poll_now)
@@ -91,8 +91,11 @@ class AppController(QObject):
         self._sync_shutdown_guard()
         self._poll_timer.start()
         self._schedule_timer.start()
-        self.tray.show()
-        if minimized:
+        if self.config.show_tray_icon:
+            self.tray.show()
+        else:
+            self.tray.hide()
+        if minimized and self.config.show_tray_icon:
             self.tray.notify(APP_TITLE, "已在后台运行，点击托盘图标打开主界面。", "info")
         else:
             self.show_window()
@@ -184,7 +187,8 @@ class AppController(QObject):
         self.watcher.set_log_dir(self._resolve_log_dir())
         self.monitor.refresh_settings(monitor_settings(cfg))
         self.scheduler.set_times(cfg.schedule_times if cfg.schedule_enabled else [])
-        self.window.set_minimize_on_close(cfg.minimize_to_tray)
+        self.window.set_minimize_on_close(cfg.minimize_to_tray and cfg.show_tray_icon)
+        self._sync_tray()
         self._sync_shutdown_guard()
         self._apply_autostart()
         self._emit("info", "设置已保存", "新的监控参数已生效。")
@@ -214,6 +218,16 @@ class AppController(QObject):
             return
         self.monitor.pause_timing("关机/重启")
 
+    def _sync_tray(self) -> None:
+        visible = bool(self.config.show_tray_icon)
+        if visible:
+            self.tray.show()
+        else:
+            self.tray.hide()
+            if not self.window.isVisible():
+                self.show_window()
+        self.window.set_minimize_on_close(self.config.minimize_to_tray and visible)
+
     def _on_paused_change(self, paused: bool) -> None:
         state = load_state()
         state["paused_by_us"] = bool(paused)
@@ -229,7 +243,10 @@ class AppController(QObject):
         log.info("[%s] %s", level, text)
         self.window.add_event(level, title, message)
         if level in {"warn", "error", "success"}:
-            self.tray.notify(title, message or title, level)
+            if self.config.show_tray_icon:
+                self.tray.notify(title, message or title, level)
+            elif level in {"warn", "error"}:
+                QTimer.singleShot(0, self.show_window)
         if self.config.notify_sound and level in {"warn", "error"}:
             try:
                 winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)

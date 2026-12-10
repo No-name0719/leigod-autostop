@@ -58,3 +58,10 @@ def test_unknown_fields_are_ignored(tmp_path: Path):
     path.write_text(json.dumps({"idle_remind_minutes": 30, "unknown": 1}), encoding="utf-8")
     cfg = load_config(path)
     assert cfg.idle_remind_minutes == 30
+
+
+def test_tray_icon_default_and_roundtrip(tmp_path: Path):
+    assert Config().show_tray_icon is True
+    path = tmp_path / "config.json"
+    save_config(Config(show_tray_icon=False), path)
+    assert load_config(path).show_tray_icon is False

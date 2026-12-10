@@ -9,7 +9,7 @@ Unicode true
 !define APP_EXE "LeigodAutoStop.exe"
 !define APP_ID "LeigodAutoStop"
 !define APP_DIR "LeigodAutoStop"
-!define APP_VERSION "1.0.0"
+!define APP_VERSION "1.0.1"
 !define APP_PUBLISHER "LeigodAutoStop"
 
 Name "${APP_NAME}"

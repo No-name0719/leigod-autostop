@@ -46,6 +46,7 @@ class Config:
     # 其它
     start_with_windows: bool = False
     minimize_to_tray: bool = True
+    show_tray_icon: bool = True
     notify_sound: bool = True
     game_processes: list[str] = field(default_factory=list)
 
