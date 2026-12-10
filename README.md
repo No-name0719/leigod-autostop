@@ -134,7 +134,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Onedir
 #    需要 NSIS 3.x；可设置环境变量 NSIS_DIR 指向含 makensis.exe 的目录
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
-python -m pytest -q                 # 38 个单元测试
+python -m pytest -q                 # 40 个单元测试
 python scripts/e2e_selftest.py      # 合成日志 + 真实计时接口：暂停 -> 校验 -> 恢复
 ```
 
