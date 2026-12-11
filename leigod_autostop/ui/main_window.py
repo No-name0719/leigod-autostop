@@ -193,6 +193,7 @@ class MainWindow(QMainWindow):
     settings_requested = pyqtSignal()
     refresh_requested = pyqtSignal()
     quit_requested = pyqtSignal()
+    visibility_changed = pyqtSignal(bool)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -326,6 +327,14 @@ class MainWindow(QMainWindow):
         self._minimize_on_close = enabled
 
     # ------------------------------------------------------------------ 事件
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self.visibility_changed.emit(True)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self.visibility_changed.emit(False)
+
     def closeEvent(self, event) -> None:  # noqa: N802
         if self._minimize_on_close:
             event.ignore()

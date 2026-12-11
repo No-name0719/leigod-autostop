@@ -14,11 +14,11 @@
       StringTable('080404B0', [
         StringStruct('CompanyName', 'LeigodAutoStop'),
         StringStruct('FileDescription', '雷神计时守护'),
-        StringStruct('FileVersion', '1.0.4'),
+        StringStruct('FileVersion', '1.0.5'),
         StringStruct('InternalName', 'LeigodAutoStop'),
         StringStruct('OriginalFilename', 'LeigodAutoStop.exe'),
         StringStruct('ProductName', '雷神计时守护'),
-        StringStruct('ProductVersion', '1.0.4')
+        StringStruct('ProductVersion', '1.0.5')
       ])
     ]),
     VarFileInfo([VarStruct('Translation', [2052, 1200])])

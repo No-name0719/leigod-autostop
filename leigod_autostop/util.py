@@ -35,3 +35,12 @@ def clamp(value: float, low: float, high: float) -> float:
 
 def monotonic_age(ts: float | None) -> float | None:
     return None if ts is None else time.time() - ts
+
+
+def tray_icon_visible(show_tray_icon: bool, window_visible: bool) -> bool:
+    """托盘图标是否应该显示。
+
+    关闭「显示托盘图标」后：主窗口不在时图标立即消失；主窗口还开着时图标先保留，
+    等下次关闭主窗口再消失，避免设置过程中图标突然不见、也留一个改回来的入口。
+    """
+    return bool(show_tray_icon or window_visible)

@@ -129,14 +129,17 @@ class SettingsDialog(QDialog):
         self.autostart_check.setChecked(cfg.start_with_windows)
         self.minimize_check = QCheckBox("关闭窗口时隐藏到后台（不退出）")
         self.minimize_check.setChecked(cfg.minimize_to_tray)
-        self.tray_check = QCheckBox("在系统托盘显示图标")
+        self.tray_check = QCheckBox("显示托盘图标")
         self.tray_check.setChecked(cfg.show_tray_icon)
         self.sound_check = QCheckBox("提醒时播放提示音")
         self.sound_check.setChecked(cfg.notify_sound)
         misc_layout.addWidget(self.autostart_check)
         misc_layout.addWidget(self.minimize_check)
         misc_layout.addWidget(self.tray_check)
-        tray_hint = QLabel("关闭托盘图标后程序仍在后台运行，只是不显示图标；再次启动程序会重新打开主窗口。")
+        tray_hint = QLabel(
+            "取消后：主窗口在后台时托盘图标消失，程序仍在后台运行；"
+            "主窗口还开着时图标暂时保留，关闭主窗口后也不再出现。再次运行程序可唤回主窗口。"
+        )
         tray_hint.setObjectName("Hint")
         tray_hint.setWordWrap(True)
         misc_layout.addWidget(tray_hint)

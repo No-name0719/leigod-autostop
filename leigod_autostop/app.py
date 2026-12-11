@@ -24,6 +24,7 @@ from .system.power import ShutdownGuard
 from .ui.main_window import MainWindow
 from .ui.settings_dialog import SettingsDialog
 from .ui.tray import Tray
+from .util import tray_icon_visible
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +74,7 @@ class AppController(QObject):
         self.window.settings_requested.connect(self.open_settings)
         self.window.refresh_requested.connect(self.poll_now)
         self.window.quit_requested.connect(self.quit)
+        self.window.visibility_changed.connect(self._on_window_visibility_changed)
 
         self.tray = Tray(self)
         self._ipc = QLocalServer(self)
@@ -97,17 +99,15 @@ class AppController(QObject):
         self._sync_shutdown_guard()
         self._poll_timer.start()
         self._schedule_timer.start()
-        if self.config.show_tray_icon:
-            self.tray.show()
-        else:
-            self.tray.hide()
         if minimized:
             # 后台启动：不主动显示窗口；没有托盘图标时也可以完全静默
             self.window.hide()
-            if self.config.show_tray_icon:
+            self._sync_tray()
+            if self.tray.isVisible():
                 self.tray.notify(APP_TITLE, "已在后台运行，点击托盘图标打开主界面。", "info")
         else:
             self.show_window()
+            self._sync_tray()
         self.poll_now()
         log.info("应用启动，安装目录=%s，日志目录=%s", self._install_dir, self.watcher.log_dir)
 
@@ -190,6 +190,7 @@ class AppController(QObject):
         self.monitor.refresh_settings(monitor_settings(cfg))
         self.scheduler.set_times(cfg.schedule_times if cfg.schedule_enabled else [])
         self.window.set_minimize_on_close(cfg.minimize_to_tray)
+        self.tray.set_tray_icon_checked(cfg.show_tray_icon)
         self._sync_tray()
         self._sync_shutdown_guard()
         self._apply_autostart()
@@ -221,10 +222,35 @@ class AppController(QObject):
         self.monitor.pause_timing("关机/重启")
 
     def _sync_tray(self) -> None:
-        if self.config.show_tray_icon:
+        if tray_icon_visible(self.config.show_tray_icon, self.window.isVisible()):
             self.tray.show()
         else:
             self.tray.hide()
+
+    def set_tray_icon_visible(self, visible: bool) -> None:
+        """托盘右键菜单：显示/隐藏托盘图标。"""
+        visible = bool(visible)
+        if visible == self.config.show_tray_icon:
+            self._sync_tray()
+            return
+        self.config.show_tray_icon = visible
+        try:
+            save_config(self.config)
+        except OSError:
+            log.warning("配置保存失败", exc_info=True)
+        self._sync_tray()
+        self.tray.set_tray_icon_checked(visible)
+        if visible:
+            self._emit("info", "托盘图标已显示", "右键托盘图标可以再次隐藏。")
+        else:
+            self._emit(
+                "info",
+                "托盘图标已隐藏",
+                "程序仍在后台运行；关闭主窗口后托盘图标也不会出现，再次启动程序可唤回主窗口。",
+            )
+
+    def _on_window_visibility_changed(self, visible: bool) -> None:
+        self._sync_tray()
 
     def _on_ipc_connection(self) -> None:
         """第二个实例请求显示主窗口（托盘图标关闭时也能唤回界面）。"""
@@ -252,7 +278,7 @@ class AppController(QObject):
         log.info("[%s] %s", level, text)
         self.window.add_event(level, title, message)
         if level in {"warn", "error", "success"}:
-            if self.config.show_tray_icon:
+            if self.tray.isVisible():
                 self.tray.notify(title, message or title, level)
             elif level in {"warn", "error"}:
                 QTimer.singleShot(0, self.show_window)

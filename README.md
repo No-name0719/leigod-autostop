@@ -28,14 +28,14 @@
 | 自动开启时长 | 检测到「开始加速被时长暂停拦截」（日志 `code=10007`）时自动开启时长，并提示重新点加速；不提供手动「恢复」按钮 |
 | 关机暂停 | 拦截 `WM_QUERYENDSESSION`，关机/重启前暂停计时（避免关机期间继续扣时长） |
 | 每日定时 | 可配置多个时间点（如 `03:00`），到点自动暂停计时 |
-| 托盘常驻 | 关闭窗口隐藏到后台；托盘可暂停计时、暂停监控、退出；可关闭托盘图标（默认显示），程序仍在后台运行 |
+| 托盘常驻 | 关闭窗口隐藏到后台；托盘可暂停计时、暂停监控、退出；托盘菜单或设置里可关闭托盘图标，程序仍在后台运行 |
 | 开机自启 | 可选写入当前用户 Run 键，带 `--minimized` 静默启动 |
 
 ## 快速开始
 
 ### 安装版（推荐）
 
-到 [Releases](https://github.com/No-name0719/leigod-autostop/releases/latest) 下载 `LeigodAutoStop-Setup-1.0.4.exe`：
+到 [Releases](https://github.com/No-name0719/leigod-autostop/releases/latest) 下载 `LeigodAutoStop-Setup-1.0.5.exe`：
 
 1. 双击安装（当前用户，**不需要管理员权限**），默认装到 `%LOCALAPPDATA%\Programs\LeigodAutoStop`；
 2. 安装程序会关闭正在运行的本工具，创建开始菜单和可选的桌面快捷方式，并注册卸载项；
@@ -103,7 +103,7 @@ token 约 7 天有效，客户端运行时每 10 分钟刷新一次日志，本�
 | `game_processes` | `[]` | 额外游戏进程名（子串匹配，如 `GTA5.exe`） |
 | `start_with_windows` | false | 开机自启 |
 | `minimize_to_tray` | true | 关闭窗口隐藏到后台（不退出） |
-| `show_tray_icon` | true | 是否显示托盘图标；关闭后程序仍在后台运行，不会退出 |
+| `show_tray_icon` | true | 是否显示托盘图标；关闭后窗口在后台时不显示图标，程序仍在后台运行 |
 | `engine_port` | 10908 | 本地引擎端口 |
 | `leigod_dir` / `log_dir` | 空 | 手动指定安装目录/日志目录 |
 
@@ -160,7 +160,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 # 2) onedir 版（安装包使用，启动更快）-> dist\onedir\LeigodAutoStop\
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Onedir
 
-# 3) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.4.exe
+# 3) NSIS 安装包 -> dist\LeigodAutoStop-Setup-1.0.5.exe
 #    需要 NSIS 3.x；可设置环境变量 NSIS_DIR 指向含 makensis.exe 的目录
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
@@ -181,7 +181,7 @@ python scripts/e2e_selftest.py      # 合成日志 + 真实计时接口：暂停
 服务端时长在你调用暂停的那一刻就已经冻结，页面跳秒只是显示滞后，不会真的多扣。本工具无法从普通权限进程强制刷新客户端页面（客户端以管理员权限运行）。
 
 **关闭托盘图标后，程序去哪了？怎么打开/退出？**
-程序仍在后台监控，只是不显示托盘图标。再次运行 `LeigodAutoStop.exe`（或开始菜单快捷方式）会唤回已有的主窗口，不会启动第二份。退出请打开窗口后用「系统 → 退出」；也可以在设置里取消「关闭窗口时隐藏到后台」，再关闭窗口。
+在托盘右键菜单或设置里取消「显示托盘图标」后：主窗口在后台时图标立即消失；主窗口还开着时图标先保留，等关闭主窗口再消失。两种情况程序都仍在后台监控。再次运行 `LeigodAutoStop.exe`（或开始菜单快捷方式）会唤回已有的主窗口（图标也会随窗口出现），不会启动第二份。退出请打开窗口后用「系统 → 退出」；也可以在设置里取消「关闭窗口时隐藏到后台」，再关闭窗口。
 
 **怎么卸载？**
 Windows「设置 → 应用 → 雷神计时守护 → 卸载」，或开始菜单里右键卸载。卸载会删除程序、快捷方式和开机自启项，保留 `%APPDATA%\LeigodAutoStop` 下的配置与日志。
