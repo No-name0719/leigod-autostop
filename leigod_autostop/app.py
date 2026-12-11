@@ -7,6 +7,7 @@ import winsound
 from pathlib import Path
 
 from PyQt5.QtCore import QObject, QTimer, Qt
+from PyQt5.QtNetwork import QLocalServer
 from PyQt5.QtWidgets import QApplication, QDialog
 
 from .config import Config, load_config, save_config
@@ -14,7 +15,7 @@ from .core.monitor import Monitor, MonitorSettings
 from .leigod.api import LeigodAccount
 from .leigod.engine import EngineClient
 from .leigod.logs import LogWatcher
-from .paths import APP_TITLE, find_install_dir, find_log_dir
+from .paths import APP_TITLE, IPC_SERVER_NAME, find_install_dir, find_log_dir
 from .scheduler import DailyScheduler
 from .state import load_state, save_state
 from .system import autostart
@@ -67,13 +68,18 @@ class AppController(QObject):
         self.scheduler = DailyScheduler(self.config.schedule_times if self.config.schedule_enabled else [])
 
         self.window = MainWindow()
-        self.window.set_minimize_on_close(self.config.minimize_to_tray and self.config.show_tray_icon)
+        self.window.set_minimize_on_close(self.config.minimize_to_tray)
         self.window.toggle_requested.connect(self.toggle_timing)
         self.window.settings_requested.connect(self.open_settings)
         self.window.refresh_requested.connect(self.poll_now)
         self.window.quit_requested.connect(self.quit)
 
         self.tray = Tray(self)
+        self._ipc = QLocalServer(self)
+        self._ipc.newConnection.connect(self._on_ipc_connection)
+        QLocalServer.removeServer(IPC_SERVER_NAME)
+        if not self._ipc.listen(IPC_SERVER_NAME):
+            log.warning("单实例窗口唤醒服务启动失败：%s", self._ipc.errorString())
 
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(max(1, self.config.poll_seconds) * 1000)
@@ -95,8 +101,11 @@ class AppController(QObject):
             self.tray.show()
         else:
             self.tray.hide()
-        if minimized and self.config.show_tray_icon:
-            self.tray.notify(APP_TITLE, "已在后台运行，点击托盘图标打开主界面。", "info")
+        if minimized:
+            # 后台启动：不主动显示窗口；没有托盘图标时也可以完全静默
+            self.window.hide()
+            if self.config.show_tray_icon:
+                self.tray.notify(APP_TITLE, "已在后台运行，点击托盘图标打开主界面。", "info")
         else:
             self.show_window()
         self.poll_now()
@@ -108,6 +117,7 @@ class AppController(QObject):
         self._schedule_timer.stop()
         if self._shutdown_guard:
             self._shutdown_guard.stop()
+        self._ipc.close()
         self.tray.hide()
         self.app.quit()
 
@@ -179,7 +189,7 @@ class AppController(QObject):
         self.watcher.set_log_dir(self._resolve_log_dir())
         self.monitor.refresh_settings(monitor_settings(cfg))
         self.scheduler.set_times(cfg.schedule_times if cfg.schedule_enabled else [])
-        self.window.set_minimize_on_close(cfg.minimize_to_tray and cfg.show_tray_icon)
+        self.window.set_minimize_on_close(cfg.minimize_to_tray)
         self._sync_tray()
         self._sync_shutdown_guard()
         self._apply_autostart()
@@ -211,14 +221,21 @@ class AppController(QObject):
         self.monitor.pause_timing("关机/重启")
 
     def _sync_tray(self) -> None:
-        visible = bool(self.config.show_tray_icon)
-        if visible:
+        if self.config.show_tray_icon:
             self.tray.show()
         else:
             self.tray.hide()
-            if not self.window.isVisible():
-                self.show_window()
-        self.window.set_minimize_on_close(self.config.minimize_to_tray and visible)
+
+    def _on_ipc_connection(self) -> None:
+        """第二个实例请求显示主窗口（托盘图标关闭时也能唤回界面）。"""
+        while self._ipc.hasPendingConnections():
+            conn = self._ipc.nextPendingConnection()
+            if conn is None:
+                continue
+            conn.readAll()
+            conn.disconnectFromServer()
+            conn.deleteLater()
+        self.show_window()
 
     def _on_paused_change(self, paused: bool) -> None:
         state = load_state()

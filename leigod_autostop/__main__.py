@@ -13,7 +13,7 @@ import logging
 import logging.handlers
 import sys
 
-from .paths import APP_NAME, APP_TITLE, APP_VERSION, app_log_path
+from .paths import APP_NAME, APP_TITLE, APP_VERSION, IPC_SERVER_NAME, app_log_path
 
 _CORE_DEPS = ("psutil", "requests", "websocket")
 _GUI_DEPS = _CORE_DEPS + ("PyQt5", "win32api", "win32event")
@@ -158,6 +158,36 @@ def diagnose() -> int:
     return 0
 
 
+def _notify_existing_instance() -> bool:
+    """通知已运行的实例显示主窗口；托盘图标关闭时也能唤回界面。"""
+    from PyQt5.QtNetwork import QLocalSocket
+
+    socket = QLocalSocket()
+    socket.connectToServer(IPC_SERVER_NAME)
+    if socket.waitForConnected(500):
+        socket.write(b"show")
+        socket.flush()
+        socket.waitForBytesWritten(500)
+        socket.disconnectFromServer()
+        return True
+
+    try:  # 旧版本或不支持 IPC 时，直接按标题唤回窗口
+        import win32con
+        import win32gui
+
+        hwnd = win32gui.FindWindow(None, APP_TITLE)
+        if hwnd:
+            if win32gui.IsWindowVisible(hwnd):
+                win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+            else:
+                win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+            win32gui.SetForegroundWindow(hwnd)
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv if argv is None else argv)
     setup_logging(verbose="--debug" in argv)
@@ -194,6 +224,8 @@ def main(argv: list[str] | None = None) -> int:
 
     mutex = win32event.CreateMutex(None, False, "Local\\LeigodAutoStopSingleton")
     if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
+        if _notify_existing_instance():
+            return 0
         QMessageBox.information(None, APP_TITLE, "程序已经在运行，请在系统托盘中查看。")
         return 0
 

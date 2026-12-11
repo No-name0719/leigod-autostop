@@ -9,7 +9,8 @@ from pathlib import Path
 
 APP_NAME = "LeigodAutoStop"
 APP_TITLE = "雷神计时守护"
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
+IPC_SERVER_NAME = "LeigodAutoStop-Show-MainWindow"
 
 # 常见安装位置，按优先级排列（找不到时用户可在设置里手动指定）
 _COMMON_DIRS = (
